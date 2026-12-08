@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CalTrack">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -400,6 +400,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 </style>
 </head>
 <body>
+<div id="splash" class="splash"><div id="splashMark"></div></div>
 <div class="mbar"><span class="mbar-mark" id="mbarMark"></span><span class="wordmark">CalTrack</span></div>
 <div class="app">
   <nav class="sidebar" aria-label="Main">
@@ -431,7 +432,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "3.0";
+const APP_VERSION = "4.0";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -490,7 +491,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch {} }
 };
-const K = { local: "ct_local_v1", cache: "ct_cache_v2", pending: "ct_pending_v2", theme: "ct_theme", migrated: "ct_migrated_v1", cele: "ct_cele_v1", hand: "ct_hand", localChoice: "ct_local_only", aiKey: "ct_ai_key", gemKey: "ct_gem_key", aiProv: "ct_ai_prov" };
+const K = { local: "ct_local_v1", cache: "ct_cache_v2", pending: "ct_pending_v2", theme: "ct_theme", migrated: "ct_migrated_v1", cele: "ct_cele_v1", hand: "ct_hand", localChoice: "ct_local_only", aiKey: "ct_ai_key", gemKey: "ct_gem_key", aiProv: "ct_ai_prov", nudge: "ct_nudge" };
 
 /* ---- Constants ---- */
 const MEALS = [
@@ -502,7 +503,33 @@ const MEALS = [
 const mealName = id => (MEALS.find(m => m.id === id) || MEALS[3]).name;
 const mealForNow = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; if (h >= 4 && h < 10.75) return "breakfast"; if (h < 15) return "lunch"; if (h >= 17 && h < 21.5) return "dinner"; return "snack"; };
 const DEFAULTS = { goalCal: 2200, goalPro: 150, calMode: "atleast", tol: 10, wUnit: "lb", tags: ["Dining hall", "Home", "Restaurant", "On the go"], train: null };
-const EMOJIS = "🍳 🥚 🥓 🥞 🧇 🥣 🥛 🧀 🍞 🥯 🥐 🌯 🌮 🥙 🥪 🍔 🍟 🍕 🌭 🍗 🍖 🥩 🍤 🐟 🍣 🍱 🍛 🍜 🍝 🍚 🥗 🥦 🥕 🌽 🥔 🍠 🥑 🍎 🍌 🍓 🫐 🍇 🍊 🍑 🥭 🍍 🥜 🍫 🍪 🍩 🍰 🧁 🍦 🍿 🥤 🧃 ☕ 🍵 🍺 🍷 🥫 🫘 🍲 🥘 🍙 🥟 💪 🍽️".split(" ");
+const EMOJI_SETS = [
+  ["Meals", "🍳 🥞 🧇 🥓 🥚 🍞 🥯 🥐 🥖 🫓 🥪 🌮 🌯 🫔 🥙 🧆 🍔 🍟 🌭 🍕 🥗 🍝 🍜 🍲 🍛 🍚 🍙 🍘 🍣 🍱 🥟 🥠 🍤 🍗 🍖 🥩 🐟 🦐 🦀 🥘 🫕 🥫 🍿 🧂 🥡"],
+  ["Produce", "🍎 🍏 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🫒 🥑 🥦 🥬 🥒 🌶️ 🫑 🌽 🥕 🧄 🧅 🥔 🍠 🫘 🥜 🌰 🍄"],
+  ["Dairy and sweets", "🧀 🥛 🧈 🍦 🍨 🍧 🍰 🎂 🧁 🥧 🍫 🍬 🍭 🍮 🍩 🍪 🍯 🥣"],
+  ["Drinks", "☕ 🍵 🧋 🥤 🧃 🧉 🍺 🍻 🍷 🍹 🍸 🥂 🍾 💧 🫖 🧊"],
+  ["Places", "🏠 🏡 🏫 🎓 🏢 🏪 🏬 🛒 🍽️ 🚗 ✈️ 🏕️ 🏖️ 🎡 🏟️ 🎉 🎬 🎮 📚 💼"],
+  ["Fitness and fun", "💪 🏃 🚴 🏊 ⚽ 🏀 🏈 ⚾ 🎾 🏐 🧘 🥇 🏆 🔥 ⚡ ⭐ 🌟 ❤️ 💚 💙 💜 ✅ 🎯 🚀 🌈 ☀️ 🌙 😋 🤤 😎 🥳 🤩 😴 🐶 🐱"]
+];
+const EMOJIS = EMOJI_SETS.flatMap(s => s[1].split(" "));
+const PLACE_TYPES = [
+  { id: "home", name: "Home", plural: "Home cooking", em: "🏠" },
+  { id: "dining", name: "Dining hall", plural: "Dining halls", em: "🎓" },
+  { id: "restaurant", name: "Restaurant", plural: "Restaurants", em: "🍴" },
+  { id: "store", name: "Store", plural: "Store bought", em: "🛒" }
+];
+const ptype = id => PLACE_TYPES.find(p => p.id === id) || null;
+const STORES = ["Aldi", "Costco", "Walmart", "Target", "Trader Joe's", "Kroger", "Publix", "Wegmans", "Food Lion", "Giant", "Safeway", "Whole Foods", "Lidl", "Sam's Club", "Harris Teeter", "H-E-B", "Meijer", "Martin's", "CVS", "Walgreens"];
+const SECTIONS = [
+  { id: "morning", name: "Morning", from: 4, to: 11, meal: "breakfast" },
+  { id: "afternoon", name: "Afternoon", from: 11, to: 17, meal: "lunch" },
+  { id: "evening", name: "Evening", from: 17, to: 22, meal: "dinner" },
+  { id: "late", name: "Late night", from: 22, to: 28, meal: "snack" }
+];
+function hourOf(t) { const d = new Date(num(t) || Date.now()); let h = d.getHours() + d.getMinutes() / 60; if (h < 4) h += 24; return h; }
+function sectionOf(t) { const h = hourOf(t); return SECTIONS.find(s => h >= s.from && h < s.to) || SECTIONS[3]; }
+function stampFor(date) { const n = new Date(); if (date === todayKey()) return n.getTime(); const d = parseKey(date); d.setHours(n.getHours(), n.getMinutes(), n.getSeconds(), 0); return d.getTime(); }
+const fmtTime = t => new Date(num(t)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const STARTER = [
   ["Eggs", "🥚", "1 large egg", 50, 72, 6.3, ["Home"]],
   ["Egg whites", "🍳", "3 tbsp", 46, 25, 5, ["Home"]],
@@ -561,6 +588,8 @@ const IC = {
   label: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8 10.5h8M8 13.5h5M8 16.5h6"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 016.5 6h1.7l1.4-2h4.8l1.4 2h1.7A2.5 2.5 0 0120 8.5v8A2.5 2.5 0 0117.5 19h-11A2.5 2.5 0 014 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM18.5 15l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2.5L4.8 13.4h6.1l-1.2 8.1 8.5-11h-6.2z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 013 0V11M11 10V4.5a1.5 1.5 0 013 0V11M14 10.5V6a1.5 1.5 0 013 0v7.5c0 4-2.6 7-6.3 7-2.4 0-3.9-1.2-5.2-3.2L4 14.2a1.6 1.6 0 012.6-1.8L8 14"/></svg>'
 };
 function paintIcons(root = document) { $$("[data-ic]", root).forEach(el => { const k = el.dataset.ic; if (IC[k] && !el.firstChild) el.innerHTML = IC[k]; }); }
@@ -600,7 +629,7 @@ const S = {
   pend: LS.get(K.pending, null) || { days: {}, foods: {}, settings: null, weights: {} },
   planIdx: 0, email: "", hasSync: false,
   view: "today", date: todayKey(), calMonth: null, histRange: 30, chartPick: null,
-  lib: { q: "", filter: "all", tag: null, sort: "used" },
+  lib: { q: "", filter: "all", place: "", sort: "used", dir: 1 }, fitsMore: false,
   ai: null, aiImages: false, migrate: null, onboarded: false
 };
 if (!S.pend.days) S.pend.days = {}; if (!S.pend.foods) S.pend.foods = {}; if (!S.pend.weights) S.pend.weights = {};
@@ -616,14 +645,31 @@ function getFood(id) { return id ? foodsMap()[id] || null : null; }
 
 function entriesOf(doc) { if (!doc || !doc.entries) return []; return Array.isArray(doc.entries) ? doc.entries.slice() : Object.values(doc.entries).filter(Boolean); }
 function trainSettings(s) { s = s || settings(); return { on: false, cal: num(s.goalCal) + 300, pro: num(s.goalPro), days: [1, 3, 5], ...(s.train || {}) }; }
+function goalsAt(date) {
+  const s = settings(), h = Array.isArray(s.goalHist) ? s.goalHist : [];
+  let g = null; for (const x of h) if (x && x.from <= date && (!g || x.from >= g.from)) g = x;
+  return g ? { goalCal: num(g.goalCal), goalPro: num(g.goalPro), calMode: g.calMode || s.calMode, tol: g.tol ?? s.tol } : { goalCal: num(s.goalCal), goalPro: num(s.goalPro), calMode: s.calMode, tol: s.tol };
+}
 function goalsFor(date, meta) {
-  const s = settings(), dow = parseKey(date).getDay();
-  if (meta.gCal != null) return { goalCal: num(meta.gCal), goalPro: num(meta.gPro ?? s.goalPro), custom: true };
+  const s = settings(), dow = parseKey(date).getDay(), base = goalsAt(date);
+  if (meta.gCal != null) return { ...base, goalCal: num(meta.gCal), goalPro: num(meta.gPro ?? base.goalPro), custom: true };
   const tr = trainSettings(s), explicit = typeof meta.training === "boolean";
-  if (!explicit && date < todayKey() && meta.goalCal != null) return { goalCal: num(meta.goalCal), goalPro: num(meta.goalPro), training: !!meta.wasTraining };
-  const training = tr.on && (explicit ? meta.training : (tr.days || []).includes(dow));
-  if (training) return { goalCal: num(tr.cal) || s.goalCal, goalPro: num(tr.pro) || s.goalPro, training: true };
-  return { goalCal: s.goalCal, goalPro: s.goalPro, training: false };
+  let training;
+  if (explicit) training = meta.training;
+  else if (date < todayKey() && typeof meta.wasTraining === "boolean") training = meta.wasTraining;
+  else training = (tr.days || []).includes(dow);
+  if (tr.on && training) return { ...base, goalCal: num(tr.cal) || base.goalCal, goalPro: num(tr.pro) || base.goalPro, training: true };
+  return { ...base, training: false };
+}
+function setGoals(patch) {
+  const s = settings(), t = todayKey();
+  const cur = { goalCal: num(s.goalCal), goalPro: num(s.goalPro), calMode: s.calMode, tol: num(s.tol) };
+  const next = { ...cur, ...patch };
+  let hist = Array.isArray(s.goalHist) && s.goalHist.length ? s.goalHist.slice() : [{ from: "2000-01-01", ...cur }];
+  hist = hist.filter(x => x.from < t); hist.push({ from: t, ...next });
+  putSettings({ ...patch, goalHist: hist });
+  const hasPast = knownDayKeys().some(k => k < t && composeDay(k).n);
+  if (hasPast) toast("New goals count from today. Earlier days keep the goals they had.", { action: { label: "Use for past days too", fn: () => { putSettings({ goalHist: [{ from: "2000-01-01", ...next }] }); toast("All days now use your current goals."); } }, ms: 6500 });
 }
 function composeDay(date) {
   const base = S.server.days[date];
@@ -635,11 +681,9 @@ function composeDay(date) {
     else if (op.t === "upd") entries = entries.map(e => (e.id === op.e.id ? op.e : e));
     else if (op.t === "meta") for (const [k, v] of Object.entries(op.patch || {})) { if (v === null) delete meta[k]; else if (k === "skip") meta.skip = { ...(meta.skip || {}), ...v }; else meta[k] = v; }
   }
-  const s = settings(), g = goalsFor(date, meta);
-  const keepMode = date < todayKey() && base && base.calMode && !g.custom;
+  const g = goalsFor(date, meta);
   const d = {
-    date, entries, goalCal: g.goalCal, goalPro: g.goalPro,
-    calMode: keepMode ? base.calMode : s.calMode, tol: keepMode ? base.tol ?? s.tol : s.tol,
+    date, entries, goalCal: g.goalCal, goalPro: g.goalPro, calMode: g.calMode, tol: g.tol,
     training: !!g.training, custom: !!g.custom,
     explicitTraining: typeof meta.training === "boolean" ? meta.training : null,
     gCal: meta.gCal ?? null, gPro: meta.gPro ?? null, skip: meta.skip || {}
@@ -676,7 +720,10 @@ function saveCache() {
   cacheTimer = setTimeout(() => LS.set(K.cache, { uid: S.uid, settings: S.server.settings, foods: S.server.foods, days: S.server.days, weights: S.server.weights }), 600);
 }
 
+const FRESH = new Map();
+function markFresh(id) { FRESH.set(id, Date.now() + 1600); }
 function dayOp(date, op) {
+  if (op.t === "add" && op.e) markFresh(op.e.id);
   (S.pend.days[date] ||= []).push(op);
   savePending(); schedule("day:" + date, () => writeDay(date)); render();
 }
@@ -807,7 +854,7 @@ function startCloud(fs, user) {
     batch.set(ref, head, { merge: true });
     for (const op of ops) {
       if (op.t === "add") batch.set(ref, { entries: { [op.e.id]: clean(op.e) } }, { merge: true });
-      else if (op.t === "upd") { batch.set(ref, { entries: { [op.e.id]: FV.delete() } }, { merge: true }); batch.set(ref, { entries: { [op.e.id]: clean(op.e) } }, { merge: true }); }
+      else if (op.t === "upd") batch.set(ref, { entries: { [op.e.id]: clean(op.e) } }, { merge: true });
       else if (op.t === "del") batch.set(ref, { entries: { [op.id]: FV.delete() } }, { merge: true });
       else if (op.t === "meta") { const p = {}; for (const [k, v] of Object.entries(op.patch || {})) p[k] = v === null ? FV.delete() : clean(v); batch.set(ref, p, { merge: true }); }
     }
@@ -831,7 +878,7 @@ function startCloud(fs, user) {
   const pw = { s: false, f: false, d: false, w: false }, got = { s: false, f: false, d: false, w: false };
   const status = () => setSync(!navigator.onLine ? "offline" : Object.values(pw).some(Boolean) ? "saving" : "ok");
   let readyDone = false;
-  const check = () => { if (!readyDone && got.s && got.f && got.d && got.w) { readyDone = true; afterReady(); render(); } };
+  const check = () => { if (!readyDone && got.s && got.f && got.d && got.w) { readyDone = true; afterReady(); render(); onCloudReady(); } };
   const onErr = e => { console.error(e); setSync("error"); toast(e && e.code === "permission-denied" ? "Sync was refused. Check the Firestore rules step in the setup guide." : "Sync stopped. Reload to reconnect."); };
   const opts = { includeMetadataChanges: true };
   userRef.onSnapshot(opts, snap => {
@@ -852,7 +899,8 @@ function startCloud(fs, user) {
     if (!qs.metadata.fromCache) { got.w = true; check(); } status(); saveCache(); render();
   }, onErr);
   window.addEventListener("online", status); window.addEventListener("offline", status);
-  setTimeout(() => { if (!readyDone) { readyDone = true; render(); } }, 15000);
+  setTimeout(() => { if (!readyDone) { readyDone = true; render(); onCloudReady(); } }, 7000);
+  if (Object.keys(S.server.foods).length || Object.keys(S.server.days).length) setTimeout(onCloudReady, 120);
   status(); schedulePending(); pump(); render();
 }
 function schedulePending() {
@@ -860,6 +908,39 @@ function schedulePending() {
   Object.keys(S.pend.foods).forEach(id => schedule("food:" + id, () => writeFood(id)));
   Object.keys(S.pend.weights).forEach(k => schedule("w:" + k, () => writeWeight(k)));
   if (S.pend.settings) schedule("settings", writeSettings);
+}
+function placesList() { const s = settings(); return Array.isArray(s.places) ? s.places.filter(p => p && p.name) : []; }
+function placeTypeOf(name) { if (!name) return null; const p = placesList().find(x => x.name.toLowerCase() === String(name).toLowerCase()); return p ? p.type : null; }
+function placeOf(f) { const n = f && f.place; if (!n) return null; return { name: n, type: placeTypeOf(n) || (n === "Home" ? "home" : "restaurant") }; }
+function guessType(name) { const n = String(name || "").toLowerCase(); if (n === "home") return "home"; if (STORES.some(s => s.toLowerCase() === n)) return "store"; if (/hall|dining|bistro|commons|cafeteria/.test(n)) return "dining"; return "restaurant"; }
+function inferPlace(tags) {
+  tags = (tags || []).map(t => String(t).trim()).filter(Boolean);
+  const generic = { "dining hall": "dining", "restaurant": "restaurant", "home": "home", "store": "store", "grocery": "store", "on the go": "" };
+  const specific = tags.filter(t => !(t.toLowerCase() in generic));
+  const g = tags.map(t => generic[t.toLowerCase()]).find(Boolean) || null;
+  if (specific.length) { const name = specific[0]; return { name, type: placeTypeOf(name) || (g && g !== "home" ? g : guessType(name)) }; }
+  if (g === "home") return { name: "Home", type: "home" };
+  if (g === "dining") return { name: "Dining hall", type: "dining" };
+  if (g) return { name: g === "store" ? "Store" : "Restaurant", type: g };
+  return null;
+}
+function ensurePlaces(list) {
+  const cur = placesList(); let changed = false;
+  list.forEach(p => { if (p && p.name && !cur.some(x => x.name.toLowerCase() === p.name.toLowerCase())) { cur.push({ name: p.name, type: p.type || guessType(p.name) }); changed = true; } });
+  if (changed) putSettings({ places: cur });
+}
+function migratePlaces() {
+  const s = settings(); if (s.placesV) return;
+  const found = [];
+  foodsList().forEach(f => {
+    if (f.place || !Array.isArray(f.tags) || !f.tags.length) return;
+    const p = inferPlace(f.tags); if (!p) return;
+    found.push(p); putFood({ ...f, place: p.name });
+  });
+  const cur = placesList();
+  found.forEach(p => { if (!cur.some(x => x.name.toLowerCase() === p.name.toLowerCase())) cur.push(p); });
+  if (!cur.some(x => x.name === "Home")) cur.unshift({ name: "Home", type: "home" });
+  putSettings({ places: cur, placesV: 1 });
 }
 function afterReady() {
   if (S.mode === "cloud" && !LS.get(K.migrated, false)) {
@@ -871,8 +952,10 @@ function afterReady() {
     }
   }
   const empty = !S.server.settingsExists && !Object.keys(S.server.foods).length && !Object.keys(S.server.days).length && !S.pend.settings;
-  if (empty && !S.onboarded) { S.onboarded = true; setTimeout(openWelcome, 350); }
+  if (empty && !S.onboarded) { S.onboarded = true; S.wantWelcome = true; maybeWelcome(); }
+  else if (!empty) migratePlaces();
 }
+function maybeWelcome() { if (!S.wantWelcome || $("#authScreen") || $("#splash")) return; S.wantWelcome = false; setTimeout(openWelcome, 260); }
 function migrateLocal() {
   const blob = LS.get(K.local, null); if (!blob) return;
   const have = foodsMap();
@@ -907,10 +990,19 @@ async function loadFirebase() {
   await loadScript(b + "firebase-app-compat.js");
   await Promise.all([loadScript(b + "firebase-auth-compat.js"), loadScript(b + "firebase-firestore-compat.js")]);
 }
+function hideSplash() {
+  const s = $("#splash"); if (!s || s.classList.contains("out")) return;
+  s.classList.add("out"); setTimeout(() => { s.remove(); maybeWelcome(); }, 420);
+}
+let cloudReadyFired = false;
+function onCloudReady() {
+  if (cloudReadyFired) return; cloudReadyFired = true;
+  hideSplash(); hideAuthScreen();
+}
 async function connectFirebase(cfg) {
   try { await loadFirebase(); }
   catch {
-    setSync("offline");
+    setSync("offline"); hideSplash();
     window.addEventListener("online", () => connectFirebase(cfg), { once: true });
     return;
   }
@@ -918,9 +1010,9 @@ async function connectFirebase(cfg) {
   const fs = firebase.firestore();
   try { await fs.enablePersistence({ synchronizeTabs: true }); } catch {}
   firebase.auth().onAuthStateChanged(u => {
-    if (u) { const a = topSheet("auth"); if (a) closeSheet(a); if (S.uid !== u.uid) startCloud(fs, u); }
+    if (u) { if (AUTH) { AUTH.busy = true; AUTH.stage = "loading"; renderAuth(); } if (S.uid !== u.uid) startCloud(fs, u); }
     else if (S.mode === "cloud") location.reload();
-    else { setSync("signin"); openAuth(); }
+    else { setSync("signin"); showAuthScreen(); setTimeout(hideSplash, 420); }
   });
 }
 function registerSW() {
@@ -929,13 +1021,16 @@ function registerSW() {
 async function boot() {
   applyTheme(); refreshAI();
   $("#brandMark").innerHTML = logoSVG(40); const mb = $("#mbarMark"); if (mb) mb.innerHTML = logoSVG(34);
+  const sm = $("#splashMark"); if (sm) sm.innerHTML = ringSVG(150, 0, 0, { anim: true, zero: true, sw: 15.5, gap: 5, ratio: 0.62, line: true });
+  requestAnimationFrame(() => requestAnimationFrame(() => { const sv = $("#splashMark svg"); if (sv) setRing(sv, 0.8, 0.6); }));
   const cfg = window.CALTRACK_FIREBASE;
   S.hasSync = !!(cfg && cfg.apiKey && cfg.projectId && !/paste|your/i.test(cfg.apiKey));
   const useLocal = !S.hasSync || LS.get(K.localChoice, false);
   const pre = useLocal ? LS.get(K.local, null) : LS.get(K.cache, null);
   if (pre) S.server = { settings: pre.settings || null, settingsExists: pre.settings ? true : null, foods: pre.foods || {}, days: pre.days || {}, weights: pre.weights || {} };
   paintIcons(); render(); registerSW();
-  if (useLocal) { startLocal(); return; }
+  setTimeout(hideSplash, 6000);
+  if (useLocal) { startLocal(); setTimeout(hideSplash, 350); return; }
   connectFirebase(cfg);
 }
 function applyTheme() {
@@ -1065,37 +1160,54 @@ function inputFocused(root) { const a = document.activeElement; return !!(a && r
 function logFood(f, qty, unit, meal, date, opts = {}) {
   qty = Math.round(num(qty) * 100) / 100;
   if (!(qty > 0)) { toast("Enter an amount above zero."); return null; }
-  const n = nutrFor(f, qty, unit);
-  const e = { id: uid(), foodId: f.id, name: f.name, emoji: f.emoji || "🍽️", qty, unit, srv: f.serving || "", cal: r0(n.cal), pro: r1(n.pro), meal, t: Date.now(), tags: f.tags || [] };
+  const n = nutrFor(f, qty, unit), t = stampFor(date);
+  const e = { id: uid(), foodId: f.id, name: f.name, emoji: f.emoji || "🍽️", qty, unit, srv: f.serving || "", cal: r0(n.cal), pro: r1(n.pro), meal: sectionOf(t).meal, t };
   addEntry(date, e);
   putFood({ ...f, uses: num(f.uses) + 1, lastQty: qty, lastUnit: unit, lastUsed: Date.now() });
-  if (!opts.silent) toast(`Logged ${f.name} to ${mealName(meal)}${date !== todayKey() ? ", " + dateShort(date) : ""}`, { undo: () => delEntry(date, e.id) });
+  if (!opts.silent) toast(`Logged ${f.name}${date !== todayKey() ? " to " + dateShort(date) : ""}`, { undo: () => delEntry(date, e.id) });
   return e;
 }
 function logMeal(f, mult, meal, date) {
-  mult = num(mult) || 1; const ids = [];
+  mult = num(mult) || 1; const ids = [], t0 = stampFor(date);
   (f.items || []).forEach((it, i) => {
     const fd = it.foodId ? getFood(it.foodId) : null, qty = Math.round(num(it.qty) * mult * 100) / 100;
     const n = fd ? nutrFor(fd, qty, it.unit) : { cal: num(it.cal) * qty, pro: num(it.pro) * qty };
-    const e = { id: uid(), foodId: fd ? fd.id : null, name: fd ? fd.name : it.name, emoji: (fd && fd.emoji) || it.emoji || "🍽️", qty, unit: it.unit || "srv", srv: (fd ? fd.serving : it.serving) || "serving", cal: r0(n.cal), pro: r1(n.pro), meal, t: Date.now() + i, tags: (fd && fd.tags) || [] };
-    ids.push(e.id); (S.pend.days[date] ||= []).push({ t: "add", e });
+    const e = { id: uid(), foodId: fd ? fd.id : null, name: fd ? fd.name : it.name, emoji: (fd && fd.emoji) || it.emoji || "🍽️", qty, unit: it.unit || "srv", srv: (fd ? fd.serving : it.serving) || "serving", cal: r0(n.cal), pro: r1(n.pro), meal: sectionOf(t0).meal, t: t0 + i };
+    ids.push(e.id); markFresh(e.id); (S.pend.days[date] ||= []).push({ t: "add", e });
   });
   if (!ids.length) { toast("That meal has no items."); return; }
   savePending(); schedule("day:" + date, () => writeDay(date));
   putFood({ ...f, uses: num(f.uses) + 1, lastUsed: Date.now() });
-  toast(`Logged ${f.name} to ${mealName(meal)}`, { undo: () => { ids.forEach(id => (S.pend.days[date] ||= []).push({ t: "del", id })); savePending(); schedule("day:" + date, () => writeDay(date)); render(); } });
+  toast(`Logged ${f.name}, ${ids.length} items`, { undo: () => { ids.forEach(id => (S.pend.days[date] ||= []).push({ t: "del", id })); savePending(); schedule("day:" + date, () => writeDay(date)); render(); } });
 }
 function logCustom(date, meal, name, emoji, cal, pro, extra = {}) {
-  const e = { id: uid(), foodId: null, name: name || "Quick add", emoji: emoji || "⚡", qty: null, unit: "srv", srv: "", cal: r0(cal), pro: r1(pro), meal, t: Date.now(), tags: [], ...extra };
+  const t = stampFor(date);
+  const e = { id: uid(), foodId: null, name: name || "Quick add", emoji: emoji || "⚡", qty: null, unit: "srv", srv: "", cal: r0(cal), pro: r1(pro), meal: sectionOf(t).meal, t, ...extra };
   addEntry(date, e);
   return e;
+}
+function recalcEntry(e, f) {
+  if (!f || f.kind === "meal") return e;
+  const unit = e.unit || "srv";
+  if (unit === "g" && !(num(f.grams) > 0)) return { ...e, name: f.name, emoji: f.emoji };
+  const n = nutrFor(f, e.qty ?? 1, unit);
+  return { ...e, name: f.name, emoji: f.emoji, srv: f.serving || e.srv, cal: r0(n.cal), pro: r1(n.pro) };
+}
+function propagateFood(f, before) {
+  if (before && num(before.cal) === num(f.cal) && num(before.pro) === num(f.pro) && num(before.grams) === num(f.grams) && before.name === f.name && before.emoji === f.emoji && before.serving === f.serving) return false;
+  const t = todayKey(); let now = 0; const past = [];
+  knownDayKeys().forEach(k => composeDay(k).entries.forEach(e => { if (e.foodId !== f.id) return; if (k >= t) { updEntry(k, recalcEntry(e, f)); now++; } else past.push([k, e]); }));
+  if (!now && !past.length) return false;
+  const msg = now ? `Saved. Updated ${now} ${now === 1 ? "entry" : "entries"} logged today.` : `Saved ${f.name}.`;
+  toast(msg, past.length ? { action: { label: `Update ${past.length} past ${past.length === 1 ? "entry" : "entries"}`, fn: () => { past.forEach(([k, e]) => updEntry(k, recalcEntry(e, f))); toast("Past entries updated."); } }, ms: 7000 } : {});
+  return true;
 }
 function addStarter() {
   const have = new Set(foodsList().map(f => f.name.toLowerCase()));
   let n = 0;
   STARTER.forEach(([name, emoji, serving, grams, cal, pro, tags]) => {
     if (have.has(name.toLowerCase())) return;
-    putFood({ id: uid(), name, emoji, kind: "food", serving, grams, cal, pro, tags, fav: false, barcode: "", uses: 0, created: Date.now() });
+    putFood({ id: uid(), name, emoji, kind: "food", serving, grams, cal, pro, place: tags.includes("Home") ? "Home" : "", fav: false, barcode: "", uses: 0, created: Date.now() });
     n++;
   });
   toast(n ? `Added ${n} foods to your library.` : "Those foods are already in your library.");
@@ -1104,15 +1216,17 @@ function addStarter() {
 /* =========================================================
    Toasts
    ========================================================= */
-function toast(msg, { undo, ms = 3800 } = {}) {
+function toast(msg, { undo, action, ms = 4200 } = {}) {
   const box = $("#toasts"); const t = document.createElement("div"); t.className = "toast";
   const span = document.createElement("span"); span.textContent = msg; t.append(span);
-  const dismiss = () => { t.classList.add("out"); setTimeout(() => t.remove(), 260); };
-  if (undo) { const b = document.createElement("button"); b.textContent = "Undo"; b.onclick = () => { undo(); dismiss(); }; t.append(b); }
-  box.append(t); const max = SHEETS.length && window.innerWidth < 900 ? 1 : 2; while (box.children.length > max) box.firstChild.remove();
-  setTimeout(dismiss, ms);
+  let timer;
+  const dismiss = () => { clearTimeout(timer); if (t.classList.contains("out")) return; t.classList.add("out"); setTimeout(() => t.remove(), 280); };
+  const btn = (label, fn) => { const b = document.createElement("button"); b.textContent = label; b.onclick = () => { try { fn(); } finally { dismiss(); } }; t.append(b); };
+  if (undo) btn("Undo", undo);
+  if (action) btn(action.label, action.fn);
+  box.append(t); while (box.children.length > 2) box.firstChild.remove();
+  timer = setTimeout(dismiss, ms);
 }
-
 /* =========================================================
    Sheets
    ========================================================= */
@@ -1186,12 +1300,23 @@ async function saveFile(name, text, type) {
    ========================================================= */
 let mounted = null;
 function render() { if (render.q) return; render.q = true; requestAnimationFrame(() => { render.q = false; try { doRender(); } catch (e) { console.error(e); } }); }
+function setHTML(el, html) { if (!el) return false; if (el._h === html) return false; el._h = html; el.innerHTML = html; return true; }
+const isDesk = () => window.matchMedia("(min-width: 900px)").matches;
 function doRender() {
   $$('[data-act="nav"]').forEach(b => b.classList.toggle("on", b.dataset.v === S.view));
   const main = $("#main"); const V = VIEWS[S.view];
-  if (mounted !== S.view) { mounted = S.view; main.innerHTML = V.mount(); window.scrollTo(0, 0); V.update(true); }
-  else V.update(false);
+  if (mounted !== S.view) {
+    mounted = S.view; main.innerHTML = V.mount(); main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter");
+    window.scrollTo(0, 0); V.update(true);
+  } else V.update(false);
   paintIcons(main); renderSync(); refreshSheets();
+}
+function tweenNum(el, to, fmtFn) {
+  if (!el) return; const from = num(el.dataset.v); el.dataset.v = to;
+  if (!el.dataset.init || matchMedia("(prefers-reduced-motion: reduce)").matches || Math.abs(to - from) < 1) { el.dataset.init = 1; el.textContent = fmtFn(to); return; }
+  const t0 = performance.now(), dur = 520; cancelAnimationFrame(el._raf);
+  const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = fmtFn(from + (to - from) * e); if (p < 1) el._raf = requestAnimationFrame(step); };
+  el._raf = requestAnimationFrame(step);
 }
 function go(view) { S.view = view; if (SHEETS.length && view !== S.view) closeSheet(); render(); }
 
@@ -1207,69 +1332,70 @@ VIEWS.today = {
   <div class="week" id="tWeek"></div>
   <div id="tPast"></div>
   <div class="today-grid">
-    <div class="today-col today-left">
-      <section class="card hero o1" id="tHero"><div class="hero-ring">${ringSVG(320, 0, 0, { anim: true, zero: true, sw: 22, gap: 6, ratio: 0.656, line: true })}<div class="hero-center" id="tCenter"></div></div><div class="hero-stats" id="tStats"></div><div class="hero-tools" id="tTools"></div></section>
-      <section class="card fits o5" id="tFits"></section>
-      <section class="card wk o6" id="tWeekSum"></section>
-      <section class="card wt o7" id="tWeight"></section>
-    </div>
-    <div class="today-col today-right">
-      <div class="o2" id="tNudge"></div>
+    <div class="tcol tcol-a">
+      <section class="card hero o1" id="tHero"><div class="hero-ring">${ringSVG(320, 0, 0, { anim: true, zero: true, sw: 22, gap: 6, ratio: 0.656, line: true })}<div class="hero-center" id="tCenter"><div class="hero-big num" id="tBig">0</div><div class="hero-lbl" id="tLbl"></div><div class="hero-pro" id="tPro"></div></div></div><div class="hero-stats" id="tStats"></div><div class="hero-tools" id="tTools"></div></section>
       <div class="o3" id="tPlan"></div>
-      <div class="o4" id="tMeals"></div>
+    </div>
+    <div class="tcol tcol-b">
+      <div class="cmd-wrap" id="tCmdWrap"><div class="cmd">${IC.search}<input id="cmdQ" placeholder="Type a food to log it" autocomplete="off" spellcheck="false" data-in="cmdQ" aria-label="Search your foods to log"><span class="kbd">N</span></div><div class="cmd-drop" id="cmdDrop" hidden></div></div>
+      <div class="o2" id="tNudge"></div>
+      <section class="card log o4" id="tLog"></section>
+    </div>
+    <div class="tcol tcol-c">
+      <section class="card wk o6" id="tWeekSum"></section>
+      <section class="card fits o5" id="tFits"></section>
+      <section class="card wt o7" id="tWeight"></section>
     </div>
   </div>`,
   update(first) {
-    const k = S.date, t = todayKey(), d = composeDay(k), s = settings();
-    $("#tTitle").textContent = dayName(k);
+    const k = S.date, t = todayKey(), d = composeDay(k);
+    setHTML($("#tTitle"), esc(dayName(k)));
     const dd = parseKey(k);
-    $("#tSub").textContent = dd.toLocaleDateString("en-US", { weekday: k === t || k === addDays(t, -1) ? "long" : undefined, month: "long", day: "numeric", year: dd.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }) + (d.training ? " · Training day" : "");
-    let ban = "";
-    if (S.migrate) ban += `<div class="banner"><p>This device has ${S.migrate.foods} foods and ${S.migrate.days} days saved before you signed in.</p><button class="btn small primary" data-act="migrate">Add to account</button><button class="icon-btn plain" data-act="dismissMigrate" aria-label="Dismiss">${IC.close}</button></div>`;
-    $("#tBanner").innerHTML = ban;
+    setHTML($("#tSub"), esc(dd.toLocaleDateString("en-US", { weekday: k === t || k === addDays(t, -1) ? "long" : undefined, month: "long", day: "numeric", year: dd.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }) + (d.training ? " · Training day" : "")));
+    setHTML($("#tBanner"), S.migrate ? `<div class="banner"><p>This device has ${S.migrate.foods} foods and ${S.migrate.days} days saved before you signed in.</p><button class="btn small primary" data-act="migrate">Add to account</button><button class="icon-btn plain" data-act="dismissMigrate" aria-label="Dismiss">${IC.close}</button></div>` : "");
     const start = addDays(k, -dd.getDay());
-    $("#tWeek").innerHTML = Array.from({ length: 7 }, (_, i) => {
+    setHTML($("#tWeek"), Array.from({ length: 7 }, (_, i) => {
       const wk = addDays(start, i), wd = composeDay(wk), p = parseKey(wk);
       const cls = ["wd", wk === k ? "on" : "", wk === t ? "today" : "", wk > t ? "future" : ""].join(" ");
       return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}"><span class="l">${"SMTWTFS"[i]}</span>${ringSVG(40, wd.goalCal ? wd.cal / wd.goalCal : 0, wd.goalPro ? wd.pro / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66 })}<span class="n">${p.getDate()}</span></button>`;
-    }).join("");
-    $("#tPast").innerHTML = k !== t ? `<div class="past-note"><span>Viewing ${esc(dateShort(k))}. New entries go to this day.</span><button class="link" data-act="goToday">Today</button></div>` : "";
+    }).join(""));
+    setHTML($("#tPast"), k !== t ? `<div class="past-note"><span>Viewing ${esc(dateShort(k))}. Anything you log goes to this day.</span><button class="link" data-act="goToday">Back to today</button></div>` : "");
     const hero = $("#tHero"), svg = hero.querySelector("svg");
     const cf = d.goalCal ? d.cal / d.goalCal : 0, pf = d.goalPro ? d.pro / d.goalPro : 0;
     if (first || !hero.dataset.init) { hero.dataset.init = "1"; requestAnimationFrame(() => requestAnimationFrame(() => setRing(svg, cf, pf))); } else setRing(svg, cf, pf);
     const left = d.goalCal - d.cal, pleft = d.goalPro - d.pro;
     let big, lbl;
-    if (d.calMode === "atleast") { big = left > 0 ? fmt(left) : "+" + fmt(-left); lbl = left > 0 ? "calories to go" : "past your goal"; }
-    else { big = fmt(Math.abs(left)); lbl = left >= 0 ? "calories left" : "calories over"; }
-    $("#tCenter").innerHTML = `<div class="hero-big num">${big}</div><div class="hero-lbl">${lbl}</div><div class="hero-pro">${pleft > 0 ? `${fmtG(pleft)} protein to go` : d.goalPro > 0 ? "Protein goal hit" : ""}</div>`;
-    $("#tStats").innerHTML = `<div class="stat cal"><div class="k"><span class="dot"></span>Calories</div><div class="v num">${fmt(d.cal)} <small>/ ${fmt(d.goalCal)}</small></div></div>
-      <div class="stat pro"><div class="k"><span class="dot"></span>Protein</div><div class="v num">${fmt(d.pro)} <small>/ ${fmt(d.goalPro)} g</small></div></div>`;
-    const tr = trainSettings(s);
-    $("#tTools").innerHTML = `${tr.on ? `<button class="chip ${d.training ? "on" : ""}" data-act="toggleTraining" aria-pressed="${d.training}">💪 Training day</button>` : ""}<button class="chip" data-act="dayGoals">${d.custom ? "Custom goal for this day" : k === t ? "Adjust today’s goal" : "Adjust this day’s goal"}</button>`;
-    $("#tNudge").innerHTML = nudgeHTML(d);
-    $("#tPlan").innerHTML = planHTML(d);
-    $("#tFits").innerHTML = fitsHTML(d, k);
-    $("#tMeals").innerHTML = mealsHTML(d, k);
-    $("#tWeekSum").innerHTML = weekHTML(k);
-    const wEl = $("#tWeight"); if (!inputFocused(wEl)) wEl.innerHTML = weightCardHTML(k);
+    if (d.calMode === "atleast") { big = Math.abs(left); lbl = left > 0 ? "calories to go" : left === 0 ? "right on your goal" : "past your goal"; }
+    else { big = Math.abs(left); lbl = left >= 0 ? "calories left" : "calories over"; }
+    tweenNum($("#tBig"), big, v => (d.calMode === "atleast" && left < 0 ? "+" : "") + fmt(v));
+    setHTML($("#tLbl"), lbl);
+    setHTML($("#tPro"), pleft > 0 ? `${fmtG(pleft)} protein to go` : d.goalPro > 0 ? "Protein goal hit" : "");
+    setHTML($("#tStats"), `<div class="stat cal"><div class="k"><span class="dot"></span>Calories</div><div class="v num">${fmt(d.cal)} <small>/ ${fmt(d.goalCal)}</small></div></div>
+      <div class="stat pro"><div class="k"><span class="dot"></span>Protein</div><div class="v num">${fmt(d.pro)} <small>/ ${fmt(d.goalPro)} g</small></div></div>`);
+    const tr = trainSettings();
+    setHTML($("#tTools"), `${tr.on ? `<button class="chip ${d.training ? "on" : ""}" data-act="toggleTraining" aria-pressed="${d.training}">💪 Training day</button>` : ""}<button class="chip" data-act="dayGoals">${d.custom ? "Custom goal for this day" : k === t ? "Adjust today’s goal" : "Adjust this day’s goal"}</button>`);
+    setHTML($("#tNudge"), nudgeHTML(d));
+    setHTML($("#tPlan"), planHTML(d));
+    setHTML($("#tFits"), fitsHTML(d, k));
+    setHTML($("#tLog"), logHTML(d, k));
+    setHTML($("#tWeekSum"), weekHTML(k));
+    const wEl = $("#tWeight"); if (!inputFocused(wEl)) setHTML(wEl, weightCardHTML(k));
     if (k === t && S.ready) {
       const ev = evalDay(d);
       if (ev.hit && d.goalPro > 0) {
         const c = LS.get(K.cele, {});
-        if (!c[k]) { c[k] = 1; LS.set(K.cele, c); hero.classList.remove("celebrate"); void hero.offsetWidth; hero.classList.add("celebrate"); toast("Both rings closed today. Nice work."); }
+        if (!c[k]) { c[k] = 1; LS.set(K.cele, c); hero.classList.remove("celebrate"); void hero.offsetWidth; hero.classList.add("celebrate"); toast("Both lanes closed today. Nice work."); }
       }
     }
   }
 };
 function nudgeHTML(d) {
-  if (d.date !== todayKey()) return "";
-  const now = new Date(), h = now.getHours() + now.getMinutes() / 60;
-  for (const [m, at] of [["breakfast", 10.5], ["lunch", 14.5], ["dinner", 20.5]]) {
-    if (h >= at && !d.entries.some(e => (e.meal || "snack") === m) && !d.skip[m]) {
-      return `<section class="card nudge"><div><b>No ${m} logged yet</b><p>Add it while you remember, or mark it skipped.</p></div><div class="nudge-btns"><button class="btn small primary" data-act="openAdd" data-meal="${m}">Add ${m}</button><button class="btn small" data-act="skipMeal" data-meal="${m}">Skipped it</button></div></section>`;
-    }
-  }
-  return "";
+  if (d.date !== todayKey() || !d.n) return "";
+  const h = new Date().getHours(); if (h < 11 || h >= 22) return "";
+  const last = d.entries.reduce((a, e) => Math.max(a, num(e.t)), 0);
+  const dis = LS.get(K.nudge, null); if (dis && dis.date === d.date && dis.after >= last) return "";
+  if (last && Date.now() - last < 5 * 3600e3) return "";
+  return `<section class="card nudge"><span class="nudge-ic">${IC.clock}</span><div><b>${last ? `Nothing logged since ${fmtTime(last)}` : "Nothing logged yet today"}</b><p>Anything to add? It only takes a tap.</p></div><div class="nudge-btns"><button class="btn small primary" data-act="openAdd">Log food</button><button class="btn small" data-act="nudgeOff">All good</button></div></section>`;
 }
 let planMemo = { key: "", plans: [] };
 function plansFor(d) {
@@ -1311,7 +1437,7 @@ function planHTML(d) {
   const plans = plansFor(d); if (!plans.length) return "";
   const p = plans[S.planIdx % plans.length];
   const tc = d.cal + p.items.reduce((a, x) => a + x.cal, 0), tp = d.pro + p.items.reduce((a, x) => a + x.pro, 0);
-  return `<section class="card plan"><div class="fits-h"><h3>Close your rings</h3><p>A plan for the rest of today, built from your library.</p></div>
+  return `<section class="card plan"><div class="fits-h"><h3>Close your lanes</h3><p>A plan for the rest of today, built from your library.</p></div>
     ${p.items.map(x => `<div class="plan-item"><span class="em" style="width:34px;height:34px;font-size:18px">${esc(x.f.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.f.name)}</div><div class="f-sub">${esc(qtyText(x.f, x.qty, x.unit))}</div></div><div class="e-nums num"><span class="e-cal">${fmt(x.cal)}</span><span class="e-pro">${fmtG(x.pro)}</span></div></div>`).join("")}
     <div class="plan-foot">Ends the day at <b class="num">${fmt(tc)} cal</b> and <b class="num" style="color:var(--pro)">${fmtG(tp)}</b> protein.</div>
     <div class="plan-btns"><button class="btn small primary" data-act="planLog">Log all</button>${plans.length > 1 ? `<button class="btn small" data-act="planNext">Another idea</button>` : ""}</div></section>`;
@@ -1388,91 +1514,141 @@ function fitsFor(d) {
   return c.sort((a, b) => b.score - a.score).slice(0, 8);
 }
 function foodChip(x) {
-  return `<button class="chip chip-food" data-act="quickLog" data-id="${esc(x.f.id)}" data-qty="${x.qty}" data-unit="${x.unit}"><span class="em">${esc(x.f.emoji || "🍽️")}</span><span><b>${esc(x.f.name)}</b><small>${esc(qtyText(x.f, x.qty, x.unit))} · ${fmt(x.cal)} cal · ${fmtG(x.pro)}</small></span></button>`;
+  const p = placeOf(x.f);
+  return `<button class="tile" data-act="quickLog" data-id="${esc(x.f.id)}" data-qty="${x.qty}" data-unit="${x.unit}"><span class="em${p ? " pt-" + p.type : ""}">${esc(x.f.emoji || "🍽️")}</span><span class="tile-name">${esc(x.f.name)}</span><span class="tile-sub">${esc(qtyText(x.f, x.qty, x.unit))}</span><span class="tile-nums num"><b>${fmt(x.cal)}</b> cal · <b class="pro">${fmtG(x.pro)}</b></span><span class="tile-ok">${IC.check}</span></button>`;
+}
+function rowHTML(f, opts = {}) {
+  const q = opts.qty != null ? { qty: opts.qty, unit: opts.unit } : defaultQty(f), n = nutrFor(f, q.qty, q.unit), p = placeOf(f);
+  const sub = [qtyText(f, q.qty, q.unit), p ? p.name : ""].filter(Boolean).join(" · ");
+  return `<div class="li${opts.open ? " open" : ""}" ${opts.act ? `data-act="${opts.act}"` : ""} data-id="${esc(f.id)}">
+    <span class="em${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}${f.fav ? '<i class="fav-dot" aria-label="Favorite">★</i>' : ""}</span>
+    <div class="f-main"><div class="f-name">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</div><div class="f-sub">${esc(sub)}</div><div class="f-nums num"><b>${fmt(n.cal)}</b> cal · <b class="pro">${fmtG(n.pro)}</b> protein</div></div>
+    <button class="plus" data-act="quickLog" data-id="${esc(f.id)}" data-qty="${q.qty}" data-unit="${q.unit}" aria-label="Log ${esc(f.name)}">${IC.plus}</button>
+  </div>`;
 }
 function fitsHTML(d) {
   if (!foodsList().length) {
-    return `<div class="empty-lib"><h3>Build your library</h3><p>Save the foods you eat often once, then log them with one tap.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small primary" data-act="starter">Add 20 common foods</button><button class="btn small" data-act="newFood">New food</button><button class="btn small" data-act="importOpen" data-kind="foods">Import spreadsheet</button></div></div>`;
+    return `<div class="empty-lib"><h3>Build your library</h3><p>Save the foods you eat often once, then log them with one tap.</p><div class="btn-row"><button class="btn small primary" data-act="starter">Add 20 common foods</button><button class="btn small" data-act="newFood">New food</button><button class="btn small" data-act="importOpen" data-kind="foods">Import a spreadsheet</button></div></div>`;
   }
-  const list = fitsFor(d), R = d.goalCal - d.cal, P = d.goalPro - d.pro;
+  const all = fitsFor(d), R = d.goalCal - d.cal, P = d.goalPro - d.pro;
   let line;
   if (d.calMode === "atleast") line = R > 0 ? `${fmt(R)} cal to go${P > 0 ? ` and ${fmtG(P)} protein` : ""}.` : P > 0 ? `${fmtG(P)} protein to go.` : "Both goals reached.";
   else if (R <= 0) line = "You’re at your calorie goal. Lightest protein picks first.";
   else if (P > 0) line = `${fmt(R)} cal and ${fmtG(P)} protein left. Most protein per calorie first.`;
   else line = `Protein is done. ${fmt(R)} cal left.`;
-  return `<div class="fits-h"><h3>What fits</h3><p>${esc(line)}</p></div>
-    ${list.length ? `<div class="chips">${list.map(foodChip).join("")}</div>` : `<p class="hint" style="margin:0 18px">Nothing in your library fits what’s left.</p>`}`;
+  const list = S.fitsMore ? all : all.slice(0, 4);
+  return `<div class="card-h"><h3>What fits</h3><p>${esc(line)}</p></div>
+    ${list.length ? `<div class="list flat">${list.map(x => rowHTML(x.f, { qty: x.qty, unit: x.unit, act: "" })).join("")}</div>${all.length > 4 ? `<button class="more" data-act="fitsMore">${S.fitsMore ? "Show fewer" : `Show ${all.length - 4} more ideas`}</button>` : ""}` : `<p class="hint" style="margin:0 18px">Nothing in your library fits what’s left.</p>`}`;
 }
-function mealsHTML(d, k) {
+function logHTML(d, k) {
+  const t = todayKey();
+  const head = `<div class="log-h"><div><h3>${k === t ? "Today’s log" : "Log"}</h3><p class="num">${d.n ? `${d.n} item${d.n === 1 ? "" : "s"} · ${fmt(d.cal)} cal · ${fmtG(d.pro)} protein` : "Grouped by the time you log"}</p></div><button class="icon-btn accent" data-act="openAdd" aria-label="Log food">${IC.plus}</button></div>`;
   const prev = composeDay(addDays(k, -1));
-  return MEALS.map(m => {
-    const es = d.entries.filter(e => (e.meal || "snack") === m.id).sort((a, b) => num(a.t) - num(b.t));
-    const cal = es.reduce((a, e) => a + num(e.cal), 0), pro = es.reduce((a, e) => a + num(e.pro), 0);
-    let body;
-    if (es.length) body = es.map(e => `<button class="entry" data-act="editEntry" data-id="${esc(e.id)}"><span class="em">${esc(e.emoji || "🍽️")}</span><span class="e-main"><span class="e-name">${esc(e.name)}</span><span class="e-sub">${esc(entrySub(e))}</span></span><span class="e-nums num"><span class="e-cal">${e.est ? "≈ " : ""}${fmt(e.cal)}</span><span class="e-pro">${fmtG(e.pro)}</span></span></button>`).join("");
-    else {
-      const pe = prev.entries.filter(e => (e.meal || "snack") === m.id);
-      const pc = pe.reduce((a, e) => a + num(e.cal), 0);
-      body = d.skip[m.id] ? `<div class="meal-empty"><span style="color:var(--text2);font-size:15px">Skipped</span><button class="link" data-act="unskipMeal" data-meal="${m.id}">Undo</button></div>` : `<div class="meal-empty"><button class="link" data-act="openAdd" data-meal="${m.id}">Add ${m.name.toLowerCase()}</button>${pe.length ? `<button class="repeat" data-act="repeatMeal" data-meal="${m.id}">Repeat ${k === todayKey() ? "yesterday’s" : "the day before’s"} · ${fmt(pc)} cal</button>` : ""}</div>`;
+  const nowSec = sectionOf(Date.now()).id;
+  if (!d.n) {
+    const sec = SECTIONS.find(s => s.id === nowSec), pe = prev.entries.filter(e => sectionOf(e.t).id === nowSec);
+    return head + `<div class="log-empty"><div class="le-mark">${logoSVG(84)}</div><p>${k === t ? "Nothing logged yet today." : "Nothing logged this day."}</p><button class="btn primary" data-act="openAdd">${IC.plus}Log food</button>${k === t && pe.length ? `<button class="repeat" data-act="repeatSec" data-sec="${nowSec}">Repeat yesterday’s ${sec.name.toLowerCase()} · ${fmt(pe.reduce((a, e) => a + num(e.cal), 0))} cal</button>` : ""}</div>`;
+  }
+  const now = Date.now();
+  let body = "";
+  SECTIONS.forEach(s => {
+    const es = d.entries.filter(e => sectionOf(e.t).id === s.id).sort((a, b) => num(a.t) - num(b.t));
+    if (!es.length) {
+      const pe = prev.entries.filter(e => sectionOf(e.t).id === s.id);
+      if (k === t && s.id === nowSec && pe.length) body += `<div class="sec"><div class="sec-h"><span>${s.name}</span></div><button class="repeat inline" data-act="repeatSec" data-sec="${s.id}">Repeat yesterday’s ${s.name.toLowerCase()} · ${fmt(pe.reduce((a, e) => a + num(e.cal), 0))} cal</button></div>`;
+      return;
     }
-    return `<section class="card meal"><div class="meal-h"><h3>${m.name}</h3>${es.length ? `<span class="meal-tot num">${fmt(cal)} cal · <b>${fmtG(pro)}</b></span>` : ""}<button class="icon-btn" data-act="openAdd" data-meal="${m.id}" aria-label="Add to ${m.name}">${IC.plus}</button></div>${body}${es.length >= 2 ? `<button class="save-meal" data-act="saveMealTpl" data-meal="${m.id}">Save as a meal to log in one tap</button>` : ""}</section>`;
-  }).join("");
+    const cal = es.reduce((a, e) => a + num(e.cal), 0), pro = es.reduce((a, e) => a + num(e.pro), 0);
+    body += `<div class="sec"><div class="sec-h"><span>${s.name}</span><span class="sec-tot num">${fmt(cal)} cal · <b>${fmtG(pro)}</b></span></div>
+      ${es.map(e => `<button class="entry${(FRESH.get(e.id) || 0) > now ? " fresh" : ""}" data-act="editEntry" data-id="${esc(e.id)}"><span class="em">${esc(e.emoji || "🍽️")}</span><span class="e-main"><span class="e-name">${esc(e.name)}</span><span class="e-sub">${esc(fmtTime(e.t))} · ${esc(entrySub(e))}</span></span><span class="e-nums num"><span class="e-cal">${e.est ? "≈ " : ""}${fmt(e.cal)}</span><span class="e-pro">${fmtG(e.pro)}</span></span></button>`).join("")}
+      ${es.length >= 2 ? `<button class="save-meal" data-act="saveMealTpl" data-sec="${s.id}">Save these ${es.length} as a meal</button>` : ""}</div>`;
+  });
+  return head + body;
 }
-
 /* ---------------- Library ---------------- */
+function placeOptions(selected, withAll = true) {
+  const used = new Set(foodsList().map(f => f.place).filter(Boolean));
+  const places = placesList().filter(p => used.has(p.name) || p.name === selected);
+  used.forEach(n => { if (!places.some(p => p.name === n)) places.push({ name: n, type: placeTypeOf(n) || guessType(n) }); });
+  let h = withAll ? `<option value="">All places</option>` : "";
+  PLACE_TYPES.forEach(t => {
+    const ps = places.filter(p => p.type === t.id).sort((a, b) => a.name.localeCompare(b.name)); if (!ps.length) return;
+    h += `<optgroup label="${t.plural}">${ps.length > 1 ? `<option value="type:${t.id}" ${selected === "type:" + t.id ? "selected" : ""}>All ${t.plural.toLowerCase()}</option>` : ""}${ps.map(p => `<option value="${esc(p.name)}" ${selected === p.name ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`;
+  });
+  return h;
+}
+function libList() {
+  const L = S.lib, q = L.q.trim().toLowerCase();
+  let list = foodsList();
+  if (q) list = list.filter(f => f.name.toLowerCase().includes(q) || String(f.place || "").toLowerCase().includes(q));
+  if (L.filter === "fav") list = list.filter(f => f.fav);
+  if (L.filter === "recipe") list = list.filter(f => f.kind === "recipe");
+  if (L.filter === "meal") list = list.filter(f => f.kind === "meal");
+  if (L.place.startsWith("type:")) { const ty = L.place.slice(5); list = list.filter(f => { const p = placeOf(f); return p && p.type === ty; }); }
+  else if (L.place) list = list.filter(f => f.place === L.place);
+  const dir = L.dir || 1, by = {
+    used: (a, b) => (b.fav - a.fav) || (num(b.uses) - num(a.uses)) || a.name.localeCompare(b.name),
+    az: (a, b) => dir * a.name.localeCompare(b.name),
+    place: (a, b) => dir * (String(a.place || "~").localeCompare(String(b.place || "~"))) || a.name.localeCompare(b.name),
+    cal: (a, b) => dir * (num(b.cal) - num(a.cal)), pro: (a, b) => dir * (num(b.pro) - num(a.pro)),
+    protein: (a, b) => dir * (density(b) - density(a)), new: (a, b) => num(b.created) - num(a.created)
+  };
+  return list.sort(by[L.sort] || by.used);
+}
 VIEWS.library = {
   mount: () => `<header class="top"><div><h1>Library</h1><p class="sub" id="lCount"></p></div>
     <div class="top-actions"><span class="sync-slot"></span><button class="btn small" data-act="newRecipe">New recipe</button><button class="btn small primary" data-act="newFood">${IC.plus}New food</button></div></header>
     <div class="lib-tools">
-      <div class="search">${IC.search}<input id="lSearch" type="search" placeholder="Search your foods and recipes" autocomplete="off" data-in="libSearch" value="${esc(S.lib.q)}"></div>
-      <div class="lib-row2"><div class="seg" id="lFilter"></div>
-        <select data-ch="libSort" aria-label="Sort">
-          ${[["used", "Most used"], ["az", "A to Z"], ["protein", "Protein per cal"], ["new", "Newest"]].map(([v, l]) => `<option value="${v}" ${S.lib.sort === v ? "selected" : ""}>${l}</option>`).join("")}
-        </select></div>
-      <div class="chips" id="lTags"></div>
+      <div class="search">${IC.search}<input id="lSearch" type="search" placeholder="Search foods and places" autocomplete="off" data-in="libSearch" value="${esc(S.lib.q)}"></div>
+      <div class="lib-filters"><div class="seg" id="lFilter"></div>
+        <label class="pick"><span>Place</span><select data-ch="libPlace" id="lPlace" aria-label="Filter by place"></select></label>
+        <label class="pick m-only"><span>Sort</span><select data-ch="libSort" id="lSort" aria-label="Sort"></select></label>
+      </div>
     </div>
     <div id="lList"></div>`,
   update() {
-    const all = foodsList();
-    $("#lCount").textContent = all.length ? `${all.length} item${all.length === 1 ? "" : "s"}` : "Your foods and recipes";
-    $("#lFilter").innerHTML = [["all", "All"], ["fav", "Favorites"], ["recipe", "Recipes"], ["meal", "Meals"]].map(([v, l]) => `<button class="${S.lib.filter === v ? "on" : ""}" data-act="libFilter" data-v="${v}">${l}</button>`).join("");
-    const tags = [...new Set([...settings().tags, ...all.flatMap(f => f.tags || [])])];
-    $("#lTags").innerHTML = tags.map(t => `<button class="chip ${S.lib.tag === t ? "on" : ""}" data-act="libTag" data-t="${esc(t)}">${esc(t)}</button>`).join("");
-    $("#lTags").classList.toggle("hidden", !tags.length);
-    let list = all;
-    const q = S.lib.q.trim().toLowerCase();
-    if (q) list = list.filter(f => f.name.toLowerCase().includes(q) || (f.tags || []).some(t => t.toLowerCase().includes(q)));
-    if (S.lib.filter === "fav") list = list.filter(f => f.fav);
-    if (S.lib.filter === "recipe") list = list.filter(f => f.kind === "recipe");
-    if (S.lib.filter === "meal") list = list.filter(f => f.kind === "meal");
-    if (S.lib.filter === "food") list = list.filter(f => f.kind !== "recipe");
-    if (S.lib.tag) list = list.filter(f => (f.tags || []).includes(S.lib.tag));
-    const sorters = {
-      used: (a, b) => (b.fav - a.fav) || (num(b.uses) - num(a.uses)) || a.name.localeCompare(b.name),
-      az: (a, b) => a.name.localeCompare(b.name),
-      protein: (a, b) => density(b) - density(a),
-      new: (a, b) => num(b.created) - num(a.created)
-    };
-    list.sort(sorters[S.lib.sort] || sorters.used);
-    const el = $("#lList");
-    if (!all.length) {
-      el.innerHTML = `<div class="card empty-lib"><h3>No foods yet</h3><p>Add the foods you eat often, build recipes from them, or bring in your spreadsheet.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small primary" data-act="starter">Add 20 common foods</button><button class="btn small" data-act="newFood">New food</button><button class="btn small" data-act="importOpen" data-kind="foods">Import spreadsheet</button></div></div>`;
-    } else if (!list.length) {
-      el.innerHTML = `<div class="card empty-lib"><h3>No matches</h3><p>${q ? `Nothing called “${esc(S.lib.q)}” yet.` : "Nothing fits these filters."}</p>${q ? `<button class="btn small primary" data-act="newFood" data-name="${esc(S.lib.q)}">Create “${esc(S.lib.q)}”</button>` : ""}</div>`;
-    } else {
-      el.innerHTML = `<div class="lib-grid">${list.map(f => `<div class="fcard" data-act="editFood" data-id="${esc(f.id)}" role="button" tabindex="0">
-        <span class="em">${esc(f.emoji || "🍽️")}</span>
-        <div class="f-main"><div class="f-name">${esc(f.name)}</div>
-          <div class="f-sub">${fmt(f.cal)} cal · <b>${fmtG(f.pro)}</b> · ${f.kind === "recipe" ? "Recipe, " : f.kind === "meal" ? `Meal of ${(f.items || []).length} items, ` : ""}${esc(f.serving || "1 serving")}${num(f.grams) > 0 && !new RegExp("\\b" + r1(f.grams) + "\\s?g\\b").test(f.serving || "") ? ` (${fmt(f.grams)} g)` : ""}</div>
-          ${(f.tags || []).length ? `<div class="f-tags">${f.tags.map(t => `<span>${esc(t)}</span>`).join("")}</div>` : ""}</div>
-        <span class="density" title="Grams of protein per 100 calories">${density(f)} g/100</span>
-        <button class="star ${f.fav ? "on" : ""}" data-act="toggleFav" data-id="${esc(f.id)}" aria-label="${f.fav ? "Remove from favorites" : "Add to favorites"}">${IC.star}</button>
-        <button class="plus" data-act="quickLog" data-id="${esc(f.id)}" aria-label="Log ${esc(f.name)}">${IC.plus}</button>
-      </div>`).join("")}</div>`;
-    }
+    const all = foodsList(), L = S.lib;
+    setHTML($("#lCount"), all.length ? `${all.length} item${all.length === 1 ? "" : "s"}` : "Your foods, recipes, and meals");
+    setHTML($("#lFilter"), [["all", "All"], ["fav", "Favorites"], ["recipe", "Recipes"], ["meal", "Meals"]].map(([v, l]) => `<button class="${L.filter === v ? "on" : ""}" data-act="libFilter" data-v="${v}">${l}</button>`).join(""));
+    setHTML($("#lPlace"), placeOptions(L.place));
+    setHTML($("#lSort"), [["used", "Most used"], ["az", "A to Z"], ["place", "By place"], ["protein", "Protein per calorie"], ["new", "Newest"]].map(([v, l]) => `<option value="${v}" ${L.sort === v ? "selected" : ""}>${l}</option>`).join(""));
+    const el = $("#lList"), list = libList();
+    if (!all.length) { setHTML(el, `<div class="card empty-lib"><h3>No foods yet</h3><p>Add the foods you eat often, build recipes and meals from them, or bring in your spreadsheet.</p><div class="btn-row"><button class="btn small primary" data-act="starter">Add 20 common foods</button><button class="btn small" data-act="newFood">New food</button><button class="btn small" data-act="importOpen" data-kind="foods">Import a spreadsheet</button></div></div>`); return; }
+    if (!list.length) { setHTML(el, `<div class="card empty-lib"><h3>No matches</h3><p>${L.q.trim() ? `Nothing called “${esc(L.q.trim())}” yet.` : "Nothing fits these filters."}</p><div class="btn-row">${L.q.trim() ? `<button class="btn small primary" data-act="newFood" data-name="${esc(L.q.trim())}">Create “${esc(L.q.trim())}”</button>` : ""}<button class="btn small" data-act="libClear">Clear filters</button></div></div>`); return; }
+    setHTML(el, isDesk() ? libTable(list) : libRows(list));
   }
 };
-
+function libRows(list) {
+  const L = S.lib;
+  const groupOf = f => L.sort === "az" ? (f.name[0] || "#").toUpperCase() : L.sort === "place" ? (f.place || "No place") : L.sort === "used" ? (f.fav ? "★ Favorites" : "Everything else") : "";
+  const groups = [];
+  list.forEach(f => { const g = groupOf(f); if (!groups.length || groups[groups.length - 1].g !== g) groups.push({ g, items: [] }); groups[groups.length - 1].items.push(f); });
+  if (groups.length === 1 && L.sort === "used") groups[0].g = "";
+  return groups.map(({ g, items }) => `${g ? `<div class="lib-group">${esc(g)}</div>` : ""}<div class="list lib-list">${items.map(f => {
+    const p = placeOf(f), pt = p ? ptype(p.type) : null;
+    return `<div class="lrow" data-act="editFood" data-id="${esc(f.id)}" role="button" tabindex="0">
+      <span class="em big${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}</span>
+      <div class="lr-main">
+        <div class="lr-name">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</div>
+        <div class="lr-meta">${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : ""}<span>${esc(f.serving || "1 serving")}</span></div>
+        <div class="lr-nums num"><span><b>${fmt(f.cal)}</b> cal</span><span><b class="pro">${fmtG(f.pro)}</b> protein</span></div>
+      </div>
+      <div class="lr-act"><button class="plus" data-act="quickLog" data-id="${esc(f.id)}" aria-label="Log ${esc(f.name)}">${IC.plus}</button><button class="star ${f.fav ? "on" : ""}" data-act="toggleFav" data-id="${esc(f.id)}" aria-label="${f.fav ? "Remove from favorites" : "Add to favorites"}">${IC.star}</button></div>
+    </div>`; }).join("")}</div>`).join("");
+}
+function libTable(list) {
+  const L = S.lib, arrow = k => L.sort === k ? `<span class="arr">${(k === "az" || k === "place") === (L.dir === 1) ? "↑" : "↓"}</span>` : "";
+  const th = (k, label, cls = "") => `<th class="${cls}${k ? " sortable" : ""}${L.sort === k ? " sorted" : ""}" ${k ? `data-act="libSortBy" data-k="${k}"` : ""}>${label}${k ? arrow(k) : ""}</th>`;
+  return `<div class="card ltable"><table>
+    <thead><tr>${th("az", "Food", "c-name")}${th("place", "Place")}${th("", "Serving")}${th("cal", "Calories", "r")}${th("pro", "Protein", "r")}${th("protein", "Protein per 100 cal", "r")}${th("used", "★", "c")}<th class="c"></th></tr></thead>
+    <tbody>${list.map(f => { const p = placeOf(f), pt = p ? ptype(p.type) : null; return `<tr data-act="editFood" data-id="${esc(f.id)}" tabindex="0">
+      <td class="c-name"><span class="em${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}</span><span class="tn">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</span></td>
+      <td>${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : `<span class="muted">None</span>`}</td>
+      <td class="muted">${esc(f.serving || "1 serving")}</td>
+      <td class="r num"><b>${fmt(f.cal)}</b></td><td class="r num"><b class="pro">${fmtG(f.pro)}</b></td><td class="r num muted">${density(f)} g</td>
+      <td class="c"><button class="star ${f.fav ? "on" : ""}" data-act="toggleFav" data-id="${esc(f.id)}" aria-label="${f.fav ? "Remove from favorites" : "Add to favorites"}">${IC.star}</button></td>
+      <td class="c"><button class="plus" data-act="quickLog" data-id="${esc(f.id)}" aria-label="Log ${esc(f.name)}">${IC.plus}</button></td></tr>`; }).join("")}</tbody></table></div>`;
+}
 /* ---------------- History ---------------- */
 function maintenanceEstimate() {
   const t = todayKey(), u = settings().wUnit || "lb", W = weightsMap(), pts = [];
@@ -1586,10 +1762,13 @@ VIEWS.settings = {
     const modeText = { under: "Calories count as hit when you stay at or under your goal", near: `Calories count as hit when you land within ±${s.tol}% of your goal`, atleast: "Calories count as hit when you eat at least your goal" }[s.calMode];
     const waiting = Object.keys(S.pend.days).length + Object.keys(S.pend.foods).length + Object.keys(S.pend.weights).length + (S.pend.settings ? 1 : 0);
     let account;
-    if (S.mode === "cloud") account = `<div class="group"><div class="row"><span class="lbl">Signed in as</span><span style="color:var(--text2);overflow:hidden;text-overflow:ellipsis;max-width:60%">${esc(S.email)}</span></div><div class="row"><span class="lbl">Status</span>${syncPill()}</div>${waiting ? `<div class="row"><span class="lbl">Waiting to sync</span><span style="color:var(--text2)">${waiting} change${waiting === 1 ? "" : "s"}</span></div>` : ""}${S.migrate ? `<button class="row rowbtn" data-act="migrate">Add this device’s earlier data to your account</button>` : ""}<button class="row rowbtn" style="color:var(--bad)" data-act="signOut">Sign out</button></div><p class="hint">Your log is saved to your own Firebase project and syncs to every device where you sign in.</p>`;
+    if (S.mode === "cloud") account = `<div class="group"><div class="row"><span class="lbl">Signed in as</span><span class="muted ellip">${esc(S.email)}</span></div><div class="row"><span class="lbl">Status</span>${syncPill()}</div>${waiting ? `<div class="row"><span class="lbl">Waiting to sync</span><span class="muted">${waiting} change${waiting === 1 ? "" : "s"}</span></div>` : ""}${S.migrate ? `<button class="row rowbtn" data-act="migrate">Add this device’s earlier data to your account</button>` : ""}<button class="row rowbtn danger" data-act="signOut">Sign out</button></div><p class="hint">Your log is saved to your own Firebase project and syncs to every device where you sign in.</p>`;
     else if (S.hasSync) account = `<div class="group"><div class="row"><span class="lbl">Status</span>${syncPill()}</div><button class="row rowbtn" data-act="turnOnSync">Sign in to sync across devices</button></div><p class="hint">You chose to use CalTrack on this device only, so data stays in this browser.</p>`;
-    else account = `<div class="group"><div class="row"><span class="lbl">Status</span>${syncPill()}</div></div><p class="hint">Sync isn’t set up yet, so data stays in this browser. Follow the Firebase steps in the setup guide (README) and fill in firebase-config.js to sync your phone and computer.</p>`;
-    el.innerHTML = `
+    else account = `<div class="group"><div class="row"><span class="lbl">Status</span>${syncPill()}</div></div><p class="hint">Sync isn’t set up yet, so data stays in this browser.</p>`;
+    const counts = {}; foodsList().forEach(f => { if (f.place) counts[f.place] = (counts[f.place] || 0) + 1; });
+    const places = placesList();
+    const placesHTML = PLACE_TYPES.map(t => { const ps = places.filter(p => p.type === t.id).sort((a, b) => a.name.localeCompare(b.name)); return ps.length ? `<div class="pl-type">${t.em} ${t.plural}</div>${ps.map(p => `<button class="row rowbtn plain" data-act="placeEdit" data-n="${esc(p.name)}"><span class="lbl">${esc(p.name)}</span><span class="muted">${counts[p.name] || 0}</span><span class="chev">${IC.chevR}</span></button>`).join("")}` : ""; }).join("");
+    setHTML(el, `
     <section class="set-sec"><h3>Account and sync</h3>${account}</section>
     <section class="set-sec"><h3>Daily goals</h3>
       <div class="group">
@@ -1597,47 +1776,45 @@ VIEWS.settings = {
         <div class="row"><span class="lbl">Protein</span><input data-ch="goalPro" inputmode="numeric" value="${s.goalPro}" aria-label="Protein goal"><span class="unit">g</span></div>
       </div>
       <div class="group">
-        <div class="row" style="display:block;padding:12px 14px"><div class="lbl" style="margin-bottom:10px">Calorie goal type</div>
+        <div class="row col"><div class="lbl">Calorie goal type</div>
           <div class="seg">${[["atleast", "Eat at least"], ["near", "Land near"], ["under", "Stay under"]].map(([v, l]) => `<button class="${s.calMode === v ? "on" : ""}" data-act="setMode" data-v="${v}">${l}</button>`).join("")}</div></div>
         ${s.calMode === "near" ? `<div class="row"><span class="lbl">Counts as hit within</span><select data-ch="setTol">${[5, 10, 15, 20].map(v => `<option value="${v}" ${num(s.tol) === v ? "selected" : ""}>±${v}%</option>`).join("")}</select></div>` : ""}
       </div>
-      <p class="hint">${modeText}. A day is a hit when that’s true and protein reaches its goal. Past days keep the goals they had.</p>
+      <p class="hint">${modeText}, and protein reaches its goal. Changes apply from today, and you can choose to apply them to past days too.</p>
     </section>
     <section class="set-sec"><h3>Training days</h3>
       <div class="group">
         <label class="row"><span class="lbl">Different goals on training days</span><input type="checkbox" class="toggle" data-in="trainOn" ${tr.on ? "checked" : ""}></label>
         ${tr.on ? `<div class="row"><span class="lbl">Calories</span><input data-ch="trainCal" inputmode="numeric" value="${tr.cal}"><span class="unit">cal</span></div>
         <div class="row"><span class="lbl">Protein</span><input data-ch="trainPro" inputmode="numeric" value="${tr.pro}"><span class="unit">g</span></div>
-        <div class="row" style="display:block;padding:12px 14px"><div class="lbl" style="margin-bottom:10px">Usual training days</div><div class="tag-edit" style="padding:0">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((n, i) => `<button class="chip ${(tr.days || []).includes(i) ? "on" : ""}" data-act="trainDay" data-d="${i}">${n}</button>`).join("")}</div></div>` : ""}
+        <div class="row col"><div class="lbl">Usual training days</div><div class="days">${["S", "M", "T", "W", "T", "F", "S"].map((n, i) => `<button class="${(tr.days || []).includes(i) ? "on" : ""}" data-act="trainDay" data-d="${i}" aria-label="${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i]}">${n}</button>`).join("")}</div></div>` : ""}
       </div>
-      <p class="hint">${tr.on ? "These days start with training goals. Tap Training day on the Today screen to switch any day on or off." : "Turn this on if you eat more on days you train. You can also adjust any single day’s goal from the Today screen."}</p>
+      <p class="hint">${tr.on ? "Tap Training day on the Today screen to switch any single day on or off." : "Turn this on if you eat more on days you train. You can also adjust any single day from the Today screen."}</p>
+    </section>
+    <section class="set-sec"><h3>Places</h3>
+      <div class="group places">${placesHTML || `<div class="row muted">No places yet.</div>`}<button class="row rowbtn" data-act="placeNew">${IC.plus}Add a place</button></div>
+      <p class="hint">Each food can have one place it comes from: home, a dining hall, a restaurant, or a store. Filter by place in your Library and when logging.</p>
+    </section>
+    <section class="set-sec"><h3>AI estimates</h3>
+      <div class="group">
+        <div class="row col"><div class="lbl">Provider</div><div class="seg">${[["gemini", "Gemini, free"], ["claude", "Claude"]].map(([v, l]) => `<button class="${aiProv() === v ? "on" : ""}" data-act="aiProv" data-v="${v}">${l}</button>`).join("")}</div></div>
+        ${aiKey() ? `<div class="row"><span class="lbl">${aiProv() === "gemini" ? "Gemini" : "Anthropic"} key</span><span class="muted">Saved</span></div><button class="row rowbtn danger" data-act="aiRemove">Remove key</button>` : `<div class="row"><input id="aiKeyIn" type="password" autocomplete="off" placeholder="${aiProv() === "gemini" ? "Paste a Gemini API key" : "Paste an Anthropic API key"}" class="full"><button class="btn small" data-act="aiSave">Save</button></div>`}
+      </div>
+      <p class="hint">${aiProv() === "gemini" ? "Get a free key at aistudio.google.com: Get API key, then Create API key. New keys start with AQ. The free tier has a daily limit that easily covers logging meals." : "Create a key at console.anthropic.com. Each estimate costs roughly a cent."} ${S.mode === "cloud" ? "Your key syncs privately to your other devices." : ""}</p>
+    </section>
+    <section class="set-sec"><h3>Weight</h3>
+      <div class="group"><div class="row"><div class="seg grow">${[["lb", "Pounds"], ["kg", "Kilograms"]].map(([v, l]) => `<button class="${s.wUnit === v ? "on" : ""}" data-act="setWUnit" data-v="${v}">${l}</button>`).join("")}</div></div></div>
     </section>
     <section class="set-sec"><h3>Protein helper</h3>
       <div class="group"><div class="row"><span class="lbl">Body weight</span><input id="pcW" data-in="pcW" inputmode="decimal" placeholder="Optional"><span class="unit">lb</span></div></div>
       <div id="pcOut"><p class="hint">Enter your weight to see a common protein range.</p></div>
     </section>
-    <section class="set-sec"><h3>Weight</h3>
-      <div class="group"><div class="row" style="padding:12px 14px"><div class="seg" style="flex:1">${[["lb", "Pounds"], ["kg", "Kilograms"]].map(([v, l]) => `<button class="${s.wUnit === v ? "on" : ""}" data-act="setWUnit" data-v="${v}">${l}</button>`).join("")}</div></div></div>
-    </section>
-    <section class="set-sec"><h3>Tags</h3>
-      <div class="group"><div class="tag-edit">${s.tags.map(t => `<button class="chip" data-act="tagDel" data-t="${esc(t)}" aria-label="Remove tag ${esc(t)}">${esc(t)} <span class="x">×</span></button>`).join("")}</div>
-        <div class="row"><input id="newTag" placeholder="New tag, like Chipotle or Dorm" style="text-align:left;width:100%" enterkeyhint="done"><button class="btn small" data-act="tagAdd">Add</button></div></div>
-      <p class="hint">Tag where food comes from, like your dining hall, home, or a favorite restaurant, then filter by it.</p>
-    </section>
-    <section class="set-sec"><h3>AI estimates</h3>
-      <div class="group">
-        <div class="row" style="display:block;padding:12px 14px"><div class="lbl" style="margin-bottom:10px">Provider</div><div class="seg">${[["gemini", "Gemini, free"], ["claude", "Claude"]].map(([v, l]) => `<button class="${aiProv() === v ? "on" : ""}" data-act="aiProv" data-v="${v}">${l}</button>`).join("")}</div></div>
-        ${aiKey() ? `<div class="row"><span class="lbl">${aiProv() === "gemini" ? "Gemini" : "Anthropic"} key</span><span style="color:var(--text2)">Saved</span></div><button class="row rowbtn" style="color:var(--bad)" data-act="aiRemove">Remove key</button>` : `<div class="row"><input id="aiKeyIn" type="password" autocomplete="off" placeholder="${aiProv() === "gemini" ? "Paste a Gemini API key" : "Paste an Anthropic API key"}" style="text-align:left;width:100%"><button class="btn small" data-act="aiSave">Save</button></div>`}
-      </div>
-      <p class="hint">${aiProv() === "gemini" ? "Get a free key at aistudio.google.com: sign in, click Get API key, then Create API key. The free tier has a daily limit that easily covers logging meals. Google may use free-tier requests to improve its products, so it’s best for food descriptions and photos rather than anything private." : "Create a key at console.anthropic.com. Each estimate costs roughly a cent on your Anthropic account."} ${S.mode === "cloud" ? "Your key syncs privately to your other signed-in devices." : "The key is saved in this browser."}</p>
-    </section>
     <section class="set-sec"><h3>Portion estimates</h3>
-      <div class="group"><div class="row" style="display:block;padding:12px 14px"><div class="lbl" style="margin-bottom:10px">Your hand size</div>
-        <div class="seg">${[["s", "Smaller"], ["m", "Average"], ["l", "Larger"]].map(([v, l]) => `<button class="${hand === v ? "on" : ""}" data-act="setHand" data-v="${v}">${l}</button>`).join("")}</div></div></div>
+      <div class="group"><div class="row col"><div class="lbl">Your hand size</div><div class="seg">${[["s", "Smaller"], ["m", "Average"], ["l", "Larger"]].map(([v, l]) => `<button class="${hand === v ? "on" : ""}" data-act="setHand" data-v="${v}">${l}</button>`).join("")}</div></div></div>
       <p class="hint">Used by the hand-size plate builder so palm and fist portions match you.</p>
     </section>
     <section class="set-sec"><h3>Appearance</h3>
-      <div class="group"><div class="row" style="padding:12px 14px"><div class="seg" style="flex:1">${[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button class="${theme === v ? "on" : ""}" data-act="setTheme" data-v="${v}">${l}</button>`).join("")}</div></div></div>
+      <div class="group"><div class="row"><div class="seg grow">${[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button class="${theme === v ? "on" : ""}" data-act="setTheme" data-v="${v}">${l}</button>`).join("")}</div></div></div>
     </section>
     <section class="set-sec"><h3>Your data</h3>
       <div class="group">
@@ -1651,9 +1828,10 @@ VIEWS.settings = {
       </div>
     </section>
     <section class="set-sec"><h3>Install on your phone</h3>
-      <div class="group"><div class="row" style="display:block;padding:12px 16px;font-size:15px;line-height:1.45">On iPhone, open CalTrack in Safari, tap the Share button, then Add to Home Screen. It opens full screen like an app. Sign in once inside the home screen app, since it keeps its own sign-in.</div></div>
+      <div class="group"><div class="row text">On iPhone, open CalTrack in Safari, tap Share, then Add to Home Screen. Sign in once inside the home screen app, since it keeps its own sign-in.</div></div>
     </section>
-    <p class="hint" style="text-align:center;margin-bottom:12px">CalTrack ${APP_VERSION}</p>`;
+    <p class="hint center">CalTrack ${APP_VERSION}</p>`);
+    paintIcons(el);
   }
 };
 /* =========================================================
@@ -1663,93 +1841,104 @@ let ADD = null;
 function openAdd(opts = {}) {
   if (topSheet("add")) return;
   ADD = {
-    tab: opts.tab || "foods", q: "", meal: opts.meal || mealForNow(), date: S.view === "today" ? S.date : todayKey(), expanded: null, qty: 1, unit: "srv", tag: null, hold: 0,
-    est: { text: "", photo: null, photoURL: null, busy: false, res: null, sel: [], err: "" },
+    tab: opts.tab || "foods", q: opts.q || "", date: S.view === "today" ? S.date : todayKey(), expanded: null, qty: 1, unit: "srv", filter: "all", favAll: false, hold: 0,
+    est: { text: opts.est || "", photo: null, photoURL: null, busy: false, res: null, sel: [], err: "", ctrl: null, t0: 0 },
     plate: { c: {}, rest: false }, scan: { state: "idle", msg: "", code: null }
   };
-  const rec = openSheet({
+  openSheet({
     id: "add", cls: "tall",
     html: `<div class="sheet-top">
       <div class="sheet-title"><h2>Log food</h2><span class="sub" id="addDate"></span><button class="icon-btn" data-act="closeSheet" aria-label="Close">${IC.close}</button></div>
-      <div class="seg" id="addMeal"></div>
       <div class="seg" id="addTabs"></div>
-      <div class="search" id="addSearch">${IC.search}<input id="addQ" type="search" placeholder="Search foods and recipes" autocomplete="off" data-in="addQ" enterkeyhint="search"></div>
+      <div class="search" id="addSearch">${IC.search}<input id="addQ" type="search" placeholder="Search your foods" autocomplete="off" spellcheck="false" data-in="addQ" enterkeyhint="search" value="${esc(ADD.q)}"></div>
     </div><div class="sheet-body" id="addBody"></div>`,
-    refresh: () => { if (!ADD || Date.now() < ADD.hold || inputFocused($("#addBody"))) return; if (ADD.tab === "foods" && ADD.expanded) return; renderAddBody(); },
-    onClose: () => { ADD = null; }
+    refresh: () => { if (!ADD || Date.now() < ADD.hold || inputFocused($("#addBody")) || ADD.est.busy) return; if (ADD.tab === "foods" && ADD.expanded) return; renderAddBody(true); },
+    onClose: () => { if (ADD && ADD.est.ctrl) ADD.est.ctrl.abort(); if (ADD && ADD.est.timer) clearInterval(ADD.est.timer); ADD = null; }
   });
   renderAddTop(); renderAddBody();
-  if (window.innerWidth >= 900 && ADD.tab === "foods") setTimeout(() => { const q = $("#addQ"); if (q) q.focus(); }, 80);
+  if (isDesk() && ADD.tab === "foods") setTimeout(() => { const q = $("#addQ"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 80);
 }
 function renderAddTop() {
   if (!ADD) return;
-  $("#addDate").textContent = ADD.date === todayKey() ? "Today" : dateShort(ADD.date);
-  $("#addMeal").innerHTML = MEALS.map(m => `<button class="${ADD.meal === m.id ? "on" : ""}" data-act="addMeal" data-m="${m.id}">${m.name}</button>`).join("");
-  $("#addTabs").innerHTML = [["foods", "Foods"], ["quick", "Quick add"], ["estimate", "Estimate"], ["scan", "Scan"]].map(([v, l]) => `<button class="${ADD.tab === v ? "on" : ""}" data-act="addTab" data-t="${v}">${l}</button>`).join("");
+  setHTML($("#addDate"), ADD.date === todayKey() ? "Today" : esc(dateShort(ADD.date)));
+  setHTML($("#addTabs"), [["foods", "Foods"], ["quick", "Quick add"], ["estimate", "Estimate"], ["scan", "Scan"]].map(([v, l]) => `<button class="${ADD.tab === v ? "on" : ""}" data-act="addTab" data-t="${v}">${l}</button>`).join(""));
   $("#addSearch").classList.toggle("hidden", ADD.tab !== "foods");
 }
-function renderAddBody() {
+function renderAddBody(quiet) {
   if (!ADD) return;
   const b = $("#addBody"); if (!b) return;
-  b.innerHTML = ADD.tab === "foods" ? addFoodsHTML() : ADD.tab === "quick" ? addQuickHTML() : ADD.tab === "estimate" ? addEstimateHTML() : addScanHTML();
-  paintIcons(b);
+  const html = ADD.tab === "foods" ? addFoodsHTML() : ADD.tab === "quick" ? addQuickHTML() : ADD.tab === "estimate" ? addEstimateHTML() : addScanHTML();
+  if (setHTML(b, html)) { paintIcons(b); if (!quiet && b._tab !== ADD.tab) { b.classList.remove("swap"); void b.offsetWidth; b.classList.add("swap"); } b._tab = ADD.tab; }
 }
 function addRow(f) {
   const open = ADD.expanded === f.id;
-  const q = defaultQty(f), n = nutrFor(f, q.qty, q.unit);
-  return `<div class="li${open ? " open" : ""}" data-act="addExpand" data-id="${esc(f.id)}">
-    <span class="em">${esc(f.emoji || "🍽️")}</span>
-    <div class="f-main"><div class="f-name">${esc(f.name)}${f.fav ? ' <span style="color:#FFB800">★</span>' : ""}</div><div class="f-sub">${esc(qtyText(f, q.qty, q.unit))} · ${fmt(n.cal)} cal · <b>${fmtG(n.pro)}</b></div></div>
-    <button class="plus" data-act="addInstant" data-id="${esc(f.id)}" aria-label="Log ${esc(f.name)} now">${IC.plus}</button>
-  </div>${open ? loggerHTML(f) : ""}`;
+  return rowHTML(f, { act: "addExpand", open }) + (open ? loggerHTML(f) : "");
 }
 function loggerHTML(f) {
-  const unit = ADD.unit, qty = ADD.qty, n = nutrFor(f, qty, unit);
+  const unit = ADD.unit, qty = ADD.qty, n = nutrFor(f, qty, unit), isMeal = f.kind === "meal";
   const presets = unit === "g" ? [50, 100, 150, 200, 250] : [0.5, 1, 1.5, 2, 3];
   return `<div class="logger">
-    ${num(f.grams) > 0 ? `<div class="seg"><button class="${unit === "srv" ? "on" : ""}" data-act="lgUnit" data-u="srv">Servings</button><button class="${unit === "g" ? "on" : ""}" data-act="lgUnit" data-u="g">Grams</button></div>` : ""}
-    <div class="stepper"><button data-act="lgStep" data-d="-1" aria-label="Less">−</button><input id="lgQty" inputmode="decimal" value="${qty}" data-in="lgQty" aria-label="Amount" enterkeyhint="done"><button data-act="lgStep" data-d="1" aria-label="More">+</button><span class="u">${unit === "g" ? "grams" : "× " + esc(f.serving || "serving")}</span></div>
-    <div class="chips">${presets.map(p => `<button class="chip${num(qty) === p ? " on" : ""}" data-act="lgPreset" data-v="${p}">${unit === "g" ? p + " g" : fmtQty(p)}</button>`).join("")}</div>
-    <div class="logger-foot"><span class="live num" id="lgLive">${fmt(n.cal)} cal · <b>${fmtG(n.pro)}</b></span><button class="btn primary" data-act="lgLog" data-id="${esc(f.id)}">Log</button></div>
+    ${num(f.grams) > 0 && !isMeal ? `<div class="seg"><button class="${unit === "srv" ? "on" : ""}" data-act="lgUnit" data-u="srv">Servings</button><button class="${unit === "g" ? "on" : ""}" data-act="lgUnit" data-u="g">Grams</button></div>` : ""}
+    <div class="stepper"><button data-act="lgStep" data-d="-1" aria-label="Less">−</button><input id="lgQty" inputmode="decimal" value="${qty}" data-in="lgQty" aria-label="Amount" enterkeyhint="done"><button data-act="lgStep" data-d="1" aria-label="More">+</button></div>
+    <div class="u-line">${unit === "g" ? "grams" : "× " + esc(f.serving || "serving")}</div>
+    <div class="presets">${presets.map(p => `<button class="${num(qty) === p ? "on" : ""}" data-act="lgPreset" data-v="${p}">${unit === "g" ? p + " g" : fmtQty(p)}</button>`).join("")}</div>
+    <div class="logger-foot"><span class="live num" id="lgLive">${fmt(n.cal)} cal · <b>${fmtG(n.pro)}</b></span><button class="btn primary" data-act="lgLog" data-id="${esc(f.id)}">Log it</button></div>
   </div>`;
+}
+function usualNow() {
+  const hNow = hourOf(Date.now()), cnt = {};
+  for (let i = 1; i <= 28; i++) composeDay(addDays(todayKey(), -i)).entries.forEach(e => {
+    if (!e.foodId) return; let dh = Math.abs(hourOf(e.t) - hNow); dh = Math.min(dh, 24 - dh);
+    if (dh <= 1.5) cnt[e.foodId] = (cnt[e.foodId] || 0) + 1;
+  });
+  const today = new Set(composeDay(todayKey()).entries.map(e => e.foodId));
+  return Object.entries(cnt).filter(([id, c]) => c >= 2 && getFood(id) && !today.has(id)).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => getFood(id));
 }
 function addFoodsHTML() {
   const foods = foodsList(), q = ADD.q.trim().toLowerCase();
-  if (!foods.length && !q) return `<div class="card empty-lib" style="margin-top:6px"><h3>Your library is empty</h3><p>Use Quick add for anything right now, or set up the foods you eat often.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small primary" data-act="starter">Add 20 common foods</button><button class="btn small" data-act="newFood">New food</button><button class="btn small" data-act="addTab" data-t="quick">Quick add</button></div></div>`;
-  let h = "";
-  let list = foods;
-  if (ADD.tag) list = list.filter(f => (f.tags || []).includes(ADD.tag));
-  const tags = [...new Set(foods.flatMap(f => f.tags || []))];
+  if (!foods.length && !q) return `<div class="card empty-lib"><h3>Your library is empty</h3><p>Use Quick add for anything right now, or set up the foods you eat often.</p><div class="btn-row"><button class="btn small primary" data-act="starter">Add 20 common foods</button><button class="btn small" data-act="newFood">New food</button><button class="btn small" data-act="addTab" data-t="quick">Quick add</button></div></div>`;
   if (q) {
-    list = list.filter(f => f.name.toLowerCase().includes(q) || (f.tags || []).some(t => t.toLowerCase().includes(q)))
+    const list = foods.filter(f => f.name.toLowerCase().includes(q) || String(f.place || "").toLowerCase().includes(q))
       .sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || (num(b.uses) - num(a.uses)));
-    h += list.length ? `<div class="list">${list.slice(0, 60).map(addRow).join("")}</div>` : `<p class="hint">No foods match “${esc(ADD.q)}”.</p>`;
-    h += `<div class="list" style="margin-top:14px"><button class="row rowbtn" data-act="toQuick">Quick add “${esc(ADD.q)}” with your own numbers</button>${S.ai ? `<button class="row rowbtn" data-act="toEstimate">Estimate “${esc(ADD.q)}” with AI</button>` : ""}<button class="row rowbtn" data-act="newFood" data-name="${esc(ADD.q)}">Create “${esc(ADD.q)}” in your library</button></div>`;
-    return h;
+    return (list.length ? `<div class="list">${list.slice(0, 60).map(addRow).join("")}</div>` : `<p class="hint">No foods match “${esc(ADD.q.trim())}”.</p>`) +
+      `<div class="list actions"><button class="row rowbtn" data-act="toQuick">${IC.bolt}Quick add “${esc(ADD.q.trim())}” with your own numbers</button>${S.ai ? `<button class="row rowbtn" data-act="toEstimate">${IC.sparkle}Estimate “${esc(ADD.q.trim())}” with AI</button>` : ""}<button class="row rowbtn" data-act="newFood" data-name="${esc(ADD.q.trim())}">${IC.plus}Create “${esc(ADD.q.trim())}” in your library</button></div>`;
   }
+  const types = PLACE_TYPES.filter(t => foods.some(f => { const p = placeOf(f); return p && p.type === t.id; }));
+  const short = { home: "Home", dining: "Dining halls", restaurant: "Restaurants", store: "Stores" };
+  const filters = [["all", "All"], ["fav", "★ Favorites"]].concat(types.map(t => [t.id, t.em + " " + short[t.id]]));
+  let h = `<div class="filters">${filters.map(([v, l]) => `<button class="chip ${ADD.filter === v ? "on" : ""}" data-act="addFilter" data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
+  if (ADD.filter !== "all") {
+    const list = foods.filter(f => ADD.filter === "fav" ? f.fav : (placeOf(f) || {}).type === ADD.filter).sort((a, b) => (num(b.uses) - num(a.uses)) || a.name.localeCompare(b.name));
+    return h + (list.length ? `<div class="list">${list.map(addRow).join("")}</div>` : `<p class="hint">Nothing here yet.</p>`);
+  }
+  const usual = usualNow();
+  if (usual.length) h += `<div class="list-h">Usually around now</div><div class="list">${usual.map(addRow).join("")}</div>`;
   const meals = foods.filter(f => f.kind === "meal").sort((a, b) => num(b.uses) - num(a.uses));
-  if (meals.length) h += `<div class="list-h">Your meals, one tap logs every item</div><div class="chips">${meals.map(f => foodChip({ f, qty: 1, unit: "srv", cal: num(f.cal), pro: num(f.pro) })).join("")}</div>`;
+  if (meals.length) h += `<div class="list-h">Your meals <span>one tap logs every item</span></div><div class="tiles">${meals.map(f => foodChip({ f, qty: 1, unit: "srv", cal: num(f.cal), pro: num(f.pro) })).join("")}</div>`;
   const favs = foods.filter(f => f.fav && f.kind !== "meal").sort((a, b) => num(b.uses) - num(a.uses));
-  if (favs.length) h += `<div class="list-h">Favorites, one tap to log</div><div class="chips">${favs.map(f => { const x = defaultQty(f); const n = nutrFor(f, x.qty, x.unit); return foodChip({ f, ...x, ...n }); }).join("")}</div>`;
-  if (tags.length) h += `<div class="chips" style="margin-top:12px">${tags.map(t => `<button class="chip ${ADD.tag === t ? "on" : ""}" data-act="addTag" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
-  const recent = list.filter(f => num(f.lastUsed) > 0).sort((a, b) => num(b.lastUsed) - num(a.lastUsed)).slice(0, 6);
-  const rest = list.filter(f => !recent.includes(f)).sort((a, b) => (num(b.uses) - num(a.uses)) || a.name.localeCompare(b.name));
+  if (favs.length) {
+    const shown = ADD.favAll ? favs : favs.slice(0, 6);
+    h += `<div class="list-h">Favorites <span>tap to log</span></div><div class="tiles">${shown.map(f => { const x = defaultQty(f), n = nutrFor(f, x.qty, x.unit); return foodChip({ f, ...x, ...n }); }).join("")}</div>${favs.length > 6 ? `<button class="more" data-act="favAll">${ADD.favAll ? "Show fewer" : `Show all ${favs.length} favorites`}</button>` : ""}`;
+  }
+  const seen = new Set(usual.map(f => f.id));
+  const recent = foods.filter(f => num(f.lastUsed) > 0 && !seen.has(f.id) && f.kind !== "meal").sort((a, b) => num(b.lastUsed) - num(a.lastUsed)).slice(0, 5);
+  recent.forEach(f => seen.add(f.id));
   if (recent.length) h += `<div class="list-h">Recent</div><div class="list">${recent.map(addRow).join("")}</div>`;
-  if (rest.length) h += `<div class="list-h">${recent.length ? "Everything else" : "Your library"}</div><div class="list">${rest.map(addRow).join("")}</div>`;
-  if (!recent.length && !rest.length) h += `<p class="hint">Nothing tagged “${esc(ADD.tag)}” yet.</p>`;
+  const rest = foods.filter(f => !seen.has(f.id) && f.kind !== "meal").sort((a, b) => a.name.localeCompare(b.name));
+  if (rest.length) h += `<div class="list-h">Everything, A to Z</div><div class="list">${rest.map(addRow).join("")}</div>`;
   return h;
 }
 function addQuickHTML() {
-  return `<div class="group" style="margin-top:6px">
+  return `<p class="hint" style="margin:2px 4px 12px">For anything not in your library. It’s logged at the current time.</p>
+    <div class="group">
       <div class="row"><span class="lbl">Name</span><input id="qName" placeholder="Optional" autocomplete="off" value="${esc(ADD.q)}"></div>
       <div class="row"><span class="lbl">Calories</span><input id="qCal" inputmode="decimal" placeholder="0" enterkeyhint="next"></div>
       <div class="row"><span class="lbl">Protein</span><input id="qPro" inputmode="decimal" placeholder="0" enterkeyhint="done"><span class="unit">g</span></div>
     </div>
     <p class="hint desk-only">You can type math, like 120+85 or 2*90.</p>
     <div class="group" style="margin-top:14px"><label class="row"><span class="lbl">Also save to library</span><input type="checkbox" class="toggle" id="qSave"></label></div>
-    <button class="btn primary block" style="margin-top:18px" data-act="quickSubmit">Log to ${mealName(ADD.meal)}</button>`;
+    <button class="btn primary block" style="margin-top:18px" data-act="quickSubmit">Log it</button>`;
 }
-
 /* ---- Estimate tab ---- */
 function addEstimateHTML() {
   let h = "";
@@ -1762,7 +1951,7 @@ function addEstimateHTML() {
       <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
         ${S.aiImages ? (e.photoURL ? `<img class="photo-thumb" src="${e.photoURL}" alt="Your meal photo"><button class="link" data-act="estPhotoClear">Remove</button>` : `<button class="btn small" data-act="estPhoto">${IC.camera}Add photo</button>`) : ""}
         <span style="flex:1"></span>
-        <button class="btn small primary" data-act="estRun" ${e.busy ? "disabled" : ""}>${e.busy ? "Estimating" : "Estimate"}</button>
+        ${e.busy ? `<button class="btn small" data-act="estCancel">Cancel</button>` : `<button class="btn small primary" data-act="estRun">Estimate</button>`}
       </div>
       <div id="estOut">${estOutHTML()}</div>
     </div>`;
@@ -1775,7 +1964,7 @@ function addEstimateHTML() {
     <label class="row" style="border-top:.5px solid var(--sep)"><span class="lbl">Restaurant or fried<br><small style="color:var(--text2)">Adds 20% for oil and butter you can’t see</small></span><input type="checkbox" class="toggle" data-in="plateRest" ${ADD.plate.rest ? "checked" : ""}></label>
   </div>
   <div class="sticky-foot"><div class="est-total" style="padding-top:4px"><span class="num">≈ ${fmt(P.cal)} cal · <span style="color:var(--pro)">${fmtG(P.pro)}</span></span><span class="rng num">${P.cal ? `${fmt(P.cal * 0.8)}–${fmt(P.cal * 1.2)} cal` : "Tap + on what’s on your plate"}</span></div>
-  <button class="btn primary block" style="margin-top:8px" data-act="plateLog" ${P.cal ? "" : "disabled"}>Log plate to ${mealName(ADD.meal)}</button></div>`;
+  <button class="btn primary block" style="margin-top:8px" data-act="plateLog" ${P.cal ? "" : "disabled"}>Log this plate</button></div>`;
   return h;
 }
 function plateTotals() {
@@ -1787,7 +1976,7 @@ function plateTotals() {
 }
 function estOutHTML() {
   const e = ADD.est;
-  if (e.busy) return `<div class="status"><span class="spinner"></span>Working out portions and calories…</div>`;
+  if (e.busy) return `<div class="status"><span class="spinner"></span><span>Working out portions and calories… <span class="muted" id="estElapsed">${Math.max(0, Math.round((Date.now() - e.t0) / 1000))}s</span></span></div>`;
   if (e.err) return `<div class="status">${esc(e.err)}</div>`;
   if (!e.res) return "";
   const items = e.res.items; let tc = 0, tp = 0, lo = 0, hi = 0;
@@ -1816,43 +2005,53 @@ function parseLooseJSON(t) {
   if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch {} }
   throw { code: "invalid_json" };
 }
-async function aiJSON(prompt, images) {
+async function fetchT(url, opts, ms, signal) {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), ms);
+  const onAbort = () => ctl.abort(); if (signal) signal.addEventListener("abort", onAbort);
+  try { return await fetch(url, { ...opts, signal: ctl.signal }); }
+  catch (e) { if (signal && signal.aborted) throw { code: "cancelled" }; if (e && e.name === "AbortError") throw { code: "timeout" }; throw { code: "network" }; }
+  finally { clearTimeout(tm); if (signal) signal.removeEventListener("abort", onAbort); }
+}
+async function aiJSON(prompt, images, opts = {}) {
   const prov = aiProv(), key = aiKey(prov); if (!key) throw { code: "no_key" };
-  const imgs = [];
-  for (const f of images || []) imgs.push(await fileToJpegB64(f));
+  const signal = opts.signal, imgs = [];
+  for (const f of images || []) imgs.push(await fileToJpegB64(f, 1280));
   const text = prompt + "\n\nRespond with only the JSON, nothing else.";
   if (prov === "gemini") {
-    const parts = imgs.map(d => ({ inlineData: { mimeType: "image/jpeg", data: d } })).concat([{ text }]);
+    const parts = imgs.map(dd => ({ inlineData: { mimeType: "image/jpeg", data: dd } })).concat([{ text }]);
+    const models = imgs.length ? ["gemini-3.8-flash", "gemini-3.5-flash-lite"] : ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
     let lastErr = { code: "http" };
-    for (const model of GEMINI_MODELS) {
-      let res;
-      try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-          method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json" } })
-        });
-      } catch { throw { code: "network" }; }
-      if (res.ok) {
-        const j = await res.json();
-        const out = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map(p => p.text || "").join("");
-        if (out) return parseLooseJSON(out);
-        lastErr = { code: "empty" }; continue;
+    for (const model of models) {
+      for (const think of [true, false]) {
+        const gc = { responseMimeType: "application/json" }; if (think) gc.thinkingConfig = { thinkingLevel: "low" };
+        let res;
+        try {
+          res = await fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key },
+            body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: gc })
+          }, imgs.length ? 40000 : 22000, signal);
+        } catch (e) { if (e.code === "cancelled" || e.code === "network") throw e; lastErr = e; break; }
+        if (res.ok) {
+          const j = await res.json();
+          const out = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).filter(p => !p.thought).map(p => p.text || "").join("");
+          if (out) return parseLooseJSON(out);
+          lastErr = { code: "empty" }; break;
+        }
+        let msg = ""; try { msg = ((await res.json()).error || {}).message || ""; } catch {}
+        if (res.status === 400 && think && /think/i.test(msg)) continue;
+        if (res.status === 401 || res.status === 403 || /api key/i.test(msg)) throw { code: "bad_key" };
+        lastErr = { code: res.status === 429 ? "gem_limit" : res.status === 404 ? "bad_model" : res.status >= 500 ? "overloaded" : "http" };
+        break;
       }
-      let msg = ""; try { msg = ((await res.json()).error || {}).message || ""; } catch {}
-      if (res.status === 401 || res.status === 403 || /api key/i.test(msg)) throw { code: "bad_key" };
-      lastErr = { code: res.status === 429 ? "gem_limit" : res.status === 404 ? "bad_model" : res.status >= 500 ? "overloaded" : "http" };
     }
     throw lastErr;
   }
-  const content = imgs.map(d => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: d } })).concat([{ type: "text", text }]);
-  let res;
-  try {
-    res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify({ model: AI_MODEL, max_tokens: 1500, messages: [{ role: "user", content }] })
-    });
-  } catch { throw { code: "network" }; }
+  const content = imgs.map(dd => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: dd } })).concat([{ type: "text", text }]);
+  const res = await fetchT("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 1500, messages: [{ role: "user", content }] })
+  }, 45000, signal);
   if (!res.ok) throw { code: res.status === 401 || res.status === 403 ? "bad_key" : res.status === 429 ? "rate_limited" : res.status === 404 ? "bad_model" : res.status >= 500 ? "overloaded" : "http", status: res.status };
   const data = await res.json();
   return parseLooseJSON((data.content || []).filter(b => b.type === "text").map(b => b.text).join(""));
@@ -1864,7 +2063,8 @@ function aiErr(e) {
   if (c === "bad_key") return "Your API key wasn’t accepted. Check it in Settings.";
   if (c === "bad_model") return "That AI model isn’t available to your key. The model names are near the top of index.html.";
   if (c === "network") return "Couldn’t reach the AI service. Check your connection.";
-  if (c === "overloaded") return "The AI service is busy. Try again in a moment.";
+  if (c === "overloaded") return "The AI service is overloaded right now. Try again in a minute, or use the hand-size builder below.";
+  if (c === "timeout") return "That took too long, so it was stopped. Try again, or shorten the description.";
   if (c === "rate_limited") return "Too many estimates in a row. Wait a minute and try again.";
   if (c === "image_rejected") return "That photo couldn’t be read. Try a JPEG or PNG.";
   if (c === "cancelled") return "";
@@ -1885,8 +2085,12 @@ function sanitizeItems(arr) {
 }
 async function estRun() {
   const e = ADD.est, text = e.text.trim();
+  if (e.busy) return;
   if (!text && !e.photo) { toast("Describe what you ate or add a photo."); return; }
-  e.busy = true; e.err = ""; e.res = null; renderAddBody();
+  const ctrl = new AbortController();
+  Object.assign(e, { busy: true, err: "", res: null, ctrl, t0: Date.now() });
+  e.timer = setInterval(() => { const el = $("#estElapsed"); if (el) el.textContent = Math.round((Date.now() - e.t0) / 1000) + "s"; }, 1000);
+  renderAddBody(true);
   const lib = libraryContext();
   const prompt = `You estimate nutrition for a personal calorie and protein tracker.
 Meal to estimate: ${text || "(see the photo)"}
@@ -1896,12 +2100,12 @@ Reply with only JSON in this shape:
 {"items":[{"name":"Grilled chicken breast","emoji":"🍗","portion":"about 5 oz","cal":230,"protein":43,"calLow":190,"calHigh":270}],"note":"One short sentence on the biggest source of uncertainty."}
 Use whole numbers for calories and one decimal at most for protein. 1 to 10 items.`;
   try {
-    const out = await aiJSON(prompt, e.photo ? [e.photo] : []);
+    const out = await aiJSON(prompt, e.photo ? [e.photo] : [], { signal: ctrl.signal });
     const items = sanitizeItems(out && out.items);
     if (!items.length) throw { code: "empty" };
-    if (ADD) { ADD.est.res = { items, note: String((out && out.note) || "").slice(0, 220) }; ADD.est.sel = items.map(() => true); }
-  } catch (err) { if (ADD) ADD.est.err = aiErr(err); }
-  finally { if (ADD) { ADD.est.busy = false; if (ADD.tab === "estimate") renderAddBody(); } }
+    if (ADD && ADD.est === e) { e.res = { items, note: String((out && out.note) || "").slice(0, 220) }; e.sel = items.map(() => true); }
+  } catch (err) { if (ADD && ADD.est === e) e.err = aiErr(err); }
+  finally { clearInterval(e.timer); e.busy = false; e.ctrl = null; if (ADD && ADD.est === e && ADD.tab === "estimate") renderAddBody(true); }
 }
 function estSelected() { const e = ADD.est; return e.res ? e.res.items.filter((_, i) => e.sel[i]) : []; }
 function estName() { const t = ADD.est.text.trim(); return t ? (t.length > 48 ? t.slice(0, 46).trim() + "…" : t) : "Estimated meal"; }
@@ -1997,48 +2201,82 @@ let SCAN = null;
 function stopScanner() { if (!SCAN) return; clearTimeout(SCAN.timer); if (SCAN.stream) SCAN.stream.getTracks().forEach(t => t.stop()); SCAN = null; }
 async function photoBarcode(file, onCode) {
   if (ADD) { ADD.scan = { state: "busy", msg: "Reading the barcode…" }; if (ADD.tab === "scan") renderAddBody(); }
-  const code = await decodeBarcode(file);
+  const raw = await decodeBarcode(file), code = raw ? (normalizeCode(raw) || raw) : null;
   if (code) onCode(code);
   else if (ADD) { ADD.scan = { state: "fail", msg: "Couldn’t read a barcode in that photo. Try closer, with the barcode flat and well lit, or type the number below." }; if (ADD.tab === "scan") renderAddBody(); }
+}
+function gtinOK(c) {
+  if (!/^\d+$/.test(c)) return c.length >= 6;
+  if (![8, 12, 13, 14].includes(c.length)) return false;
+  const dg = c.split("").map(Number), ck = dg.pop(); let s = 0;
+  dg.reverse().forEach((n, i) => { s += n * (i % 2 === 0 ? 3 : 1); });
+  return (10 - (s % 10)) % 10 === ck;
+}
+function upcEtoA(e) {
+  const ns = e[0], dd = e.slice(1, 7), ck = e[7], last = dd[5]; let m;
+  if ("012".includes(last)) m = dd.slice(0, 2) + last + "0000" + dd.slice(2, 5);
+  else if (last === "3") m = dd.slice(0, 3) + "00000" + dd.slice(3, 5);
+  else if (last === "4") m = dd.slice(0, 4) + "00000" + dd[4];
+  else m = dd.slice(0, 5) + "0000" + last;
+  return ns + m + ck;
+}
+function normalizeCode(c) {
+  c = String(c || "").trim();
+  if (/^\d{8}$/.test(c) && !gtinOK(c) && "01".includes(c[0])) { const a = upcEtoA(c); if (gtinOK(a)) return a; }
+  return gtinOK(c) ? c : null;
 }
 async function openScanner(onCode) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || location.protocol === "file:") { pickImage(true, f => photoBarcode(f, onCode)); return; }
   const rec = openSheet({
     id: "scanner", cls: "tall",
     html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Scan barcode</h2><span></span></div></div>
-    <div class="sheet-body"><div class="cam"><video id="camV" playsinline muted autoplay></video><div class="cam-box"></div><div class="cam-msg" id="camMsg">Starting camera…</div></div>
-    <button class="btn block" style="margin-top:14px" data-act="scanPhoto">Take a photo instead</button></div>`,
+    <div class="sheet-body"><div class="cam" id="cam"><video id="camV" playsinline muted autoplay></video><div class="cam-box"><i class="cam-line"></i></div><div class="cam-msg" id="camMsg">Starting camera…</div><button class="cam-torch hidden" id="camTorch" data-act="torch" aria-label="Flashlight">${IC.bolt}</button></div>
+    <button class="btn block" style="margin-top:14px" data-act="scanPhoto">${IC.camera}Take a photo instead</button>
+    <p class="hint" style="text-align:center">Hold the barcode flat and fill most of the box. It scans on its own.</p></div>`,
     onClose: stopScanner
   });
-  SCAN = { stream: null, timer: null, onCode, busy: false };
+  SCAN = { stream: null, timer: null, onCode, busy: false, last: null, lastAt: 0, t0: Date.now(), track: null, torch: false };
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
   catch { if (SCAN) { closeSheet(rec); toast("Camera access is off, so take a photo of the barcode instead."); pickImage(true, f => photoBarcode(f, onCode)); } return; }
   if (!SCAN) { stream.getTracks().forEach(t => t.stop()); return; }
-  SCAN.stream = stream;
+  SCAN.stream = stream; SCAN.track = stream.getVideoTracks()[0];
+  try { const caps = SCAN.track.getCapabilities ? SCAN.track.getCapabilities() : {}; if (caps.focusMode && caps.focusMode.includes("continuous")) await SCAN.track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); if (caps.torch) $("#camTorch").classList.remove("hidden"); } catch {}
   const v = $("#camV"); v.srcObject = stream; try { await v.play(); } catch {}
   let detector = null;
-  if ("BarcodeDetector" in window) { try { detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] }); } catch {} }
+  if ("BarcodeDetector" in window) { try { const sup = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : []; const want = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"].filter(x => !sup.length || sup.includes(x)); if (want.length) detector = new BarcodeDetector({ formats: want }); } catch {} }
   if (!detector) { try { await loadZXing(); } catch { const m = $("#camMsg"); if (m) m.textContent = "The scanner couldn’t load. Take a photo instead."; return; } }
   const msg = $("#camMsg"); if (msg) msg.textContent = "Line the barcode up in the box";
   const cv = document.createElement("canvas"), ctx = cv.getContext("2d", { willReadFrequently: true });
+  const accept = code => {
+    const cb = SCAN.onCode; const cam = $("#cam"); if (cam) cam.classList.add("hit");
+    if (navigator.vibrate) navigator.vibrate(35);
+    const m = $("#camMsg"); if (m) m.textContent = "Got it";
+    stopScanner(); setTimeout(() => { closeSheet(topSheet("scanner")); cb(code); }, 260);
+  };
   const tick = async () => {
-    if (!SCAN) return;
+    if (!SCAN || document.hidden) { if (SCAN) SCAN.timer = setTimeout(tick, 400); return; }
     if (v.readyState >= 2 && v.videoWidth && !SCAN.busy) {
-      SCAN.busy = true; let code = null;
+      SCAN.busy = true; let raw = null;
       try {
-        if (detector) { const r = await detector.detect(v); if (r && r[0]) code = r[0].rawValue; }
+        if (detector) { const r = await detector.detect(v); if (r && r[0]) raw = r[0].rawValue; }
         else {
-          const w = v.videoWidth, hh = v.videoHeight, cw = Math.round(w * 0.86), ch = Math.round(hh * 0.5);
-          cv.width = Math.min(cw, 960); cv.height = Math.round(cv.width * ch / cw);
+          const w = v.videoWidth, hh = v.videoHeight, cw = Math.round(w * 0.86), ch = Math.round(hh * 0.42);
+          cv.width = Math.min(cw, 820); cv.height = Math.round(cv.width * ch / cw);
           ctx.drawImage(v, (w - cw) / 2, (hh - ch) / 2, cw, ch, 0, 0, cv.width, cv.height);
-          code = zxingCanvas(cv, false);
+          raw = zxingCanvas(cv, false);
         }
       } catch {}
-      if (SCAN) SCAN.busy = false;
-      if (code && SCAN) { const cb = SCAN.onCode; if (navigator.vibrate) navigator.vibrate(40); closeSheet(topSheet("scanner")); cb(code); return; }
+      if (!SCAN) return;
+      SCAN.busy = false;
+      const code = raw ? normalizeCode(raw) : null;
+      if (code) {
+        if (detector || (SCAN.last === code && Date.now() - SCAN.lastAt < 1500)) { accept(code); return; }
+        SCAN.last = code; SCAN.lastAt = Date.now();
+      }
+      if (Date.now() - SCAN.t0 > 9000 && msg && !SCAN.hinted) { SCAN.hinted = true; msg.textContent = "Having trouble? Move a little closer and hold steady"; }
     }
-    if (SCAN) SCAN.timer = setTimeout(tick, 160);
+    if (SCAN) SCAN.timer = setTimeout(tick, detector ? 140 : 90);
   };
   tick();
 }
@@ -2078,7 +2316,7 @@ async function scanResolve(code) {
   const f = findByBarcode(code);
   if (f) { ADD.scan = { state: "found", foodId: f.id, code }; ADD.expanded = f.id; const q = defaultQty(f); ADD.qty = q.qty; ADD.unit = q.unit; renderAddBody(); return; }
   const c = String(code).replace(/\D/g, "") || String(code);
-  ADD.scan = { state: "busy", msg: "Looking it up in Open Food Facts…", code: c }; renderAddBody();
+  ADD.scan = { state: "busy", msg: "Looking it up in Open Food Facts…", code: c }; ADD.tab = "scan"; renderAddTop(); renderAddBody();
   const pre = await offLookup(c);
   if (!ADD) return;
   if (pre) { ADD.scan = { state: "off", code: c, pre }; renderAddBody(); openScanned(pre); }
@@ -2109,9 +2347,9 @@ Reply with only JSON: {"name":"Brand and product, or a short generic name","emoj
 let ED = null;
 function openFoodEditor(food, pre = {}, opts = {}) {
   const isNew = !food;
-  const f = food ? JSON.parse(JSON.stringify(food)) : { id: uid(), name: "", emoji: "", kind: "food", serving: "1 serving", grams: null, cal: "", pro: "", tags: [], fav: false, barcode: "", items: [], yields: 1, uses: 0, created: Date.now(), ...pre };
+  const f = food ? JSON.parse(JSON.stringify(food)) : { id: uid(), name: "", emoji: "", kind: "food", serving: "1 serving", grams: null, cal: "", pro: "", place: S.lastPlace || "", fav: false, barcode: "", items: [], yields: 1, uses: 0, created: Date.now(), ...pre };
   if (!Array.isArray(f.items)) f.items = []; if (!Array.isArray(f.tags)) f.tags = [];
-  ED = { f, isNew, emojiOpen: false, pickOpen: false, pickQ: "", custom: false, tagInput: false, afterSave: opts.afterSave };
+  ED = { f, isNew, orig: food ? JSON.parse(JSON.stringify(food)) : null, emojiOpen: false, pickOpen: false, pickQ: "", custom: false, afterSave: opts.afterSave };
   openSheet({
     id: "editor", cls: "tall",
     html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2 id="edTitle"></h2><button class="link" data-act="edSave">Save</button></div></div><div class="sheet-body" id="edBody"></div>`,
@@ -2134,24 +2372,21 @@ function renderEd() {
   if (!ED) return;
   const f = ED.f, isR = f.kind === "recipe" || f.kind === "meal", noun = f.kind === "meal" ? "meal" : f.kind === "recipe" ? "recipe" : "food";
   $("#edTitle").textContent = (ED.isNew ? "New " : "Edit ") + noun;
-  const tags = [...new Set([...settings().tags, ...f.tags])];
-  $("#edBody").innerHTML = `
+  const p = placeOf(f), pt = p ? ptype(p.type) : null;
+  setHTML($("#edBody"), `
     <div class="ed-hero"><button class="ed-emoji" data-act="edEmoji" aria-label="Choose an emoji">${esc(f.emoji || guessEmoji(f.name))}</button><input class="ed-name" id="edName" data-in="edName" placeholder="${isR ? "Recipe name" : "Food name"}" value="${esc(f.name)}" autocomplete="off"></div>
-    ${ED.emojiOpen ? `<div class="emoji-grid">${EMOJIS.map(e => `<button data-act="edEmojiPick" data-e="${e}">${e}</button>`).join("")}</div>` : ""}
+    ${ED.emojiOpen ? `<div class="emoji-pick">${EMOJI_SETS.map(([t, s]) => `<div class="ep-h">${t}</div><div class="emoji-grid">${s.split(" ").map(e => `<button data-act="edEmojiPick" data-e="${e}" class="${e === f.emoji ? "on" : ""}">${e}</button>`).join("")}</div>`).join("")}<div class="ep-own"><input id="edEmojiIn" placeholder="Or type any emoji" maxlength="16" autocomplete="off" enterkeyhint="done"><button class="btn small" data-act="edEmojiOwn">Use</button></div></div>` : ""}
     <div class="seg" style="margin-bottom:14px"><button class="${f.kind !== "recipe" && f.kind !== "meal" ? "on" : ""}" data-act="edKind" data-k="food">Single food</button><button class="${f.kind === "recipe" ? "on" : ""}" data-act="edKind" data-k="recipe">Recipe</button><button class="${f.kind === "meal" ? "on" : ""}" data-act="edKind" data-k="meal">Meal</button></div>
     ${f.kind === "meal" ? `<p class="hint" style="margin:-4px 4px 12px">A meal logs each item separately in one tap, like your usual breakfast.</p>` : f.kind === "recipe" ? `<p class="hint" style="margin:-4px 4px 12px">A recipe combines ingredients into one food you log by the serving.</p>` : ""}
     ${isR ? edRecipeHTML() : edFoodHTML()}
-    <div class="list-h">Tags</div>
-    <div class="list"><div class="tag-edit">${tags.map(t => `<button class="chip ${f.tags.includes(t) ? "on" : ""}" data-act="edTag" data-t="${esc(t)}">${esc(t)}</button>`).join("")}
-      ${ED.tagInput ? `<input id="edTagIn" class="field" style="width:170px;padding:6px 12px" placeholder="Tag name" enterkeyhint="done"><button class="chip" data-act="edTagAdd">Add</button>` : `<button class="chip" data-act="edNewTag">+ New tag</button>`}</div></div>
     <div class="group" style="margin-top:14px">
+      <button class="row rowbtn plain" data-act="edPlace"><span class="lbl">Where it’s from</span>${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : `<span class="muted">Choose</span>`}<span class="chev">${IC.chevR}</span></button>
       <label class="row"><span class="lbl">Favorite</span><input type="checkbox" class="toggle" data-in="edFav" ${f.fav ? "checked" : ""}></label>
       <div class="row"><span class="lbl">Barcode</span><input data-in="edBarcode" inputmode="numeric" placeholder="Optional" value="${esc(f.barcode || "")}"></div>
     </div>
-    ${!ED.isNew ? `<button class="btn danger block" style="margin-top:22px" data-act="edDelete">Delete ${noun}</button>` : ""}`;
+    ${!ED.isNew ? `<button class="btn danger block" style="margin-top:22px" data-act="edDelete">Delete ${noun}</button>` : ""}`);
   paintIcons($("#edBody"));
   edLive();
-  if (ED.tagInput) { const ti = $("#edTagIn"); if (ti) ti.focus(); }
 }
 function edFoodHTML() {
   const f = ED.f;
@@ -2230,11 +2465,50 @@ function edSave() {
     f.items = [];
   }
   if (f.barcode) { const dup = findByBarcode(f.barcode); if (dup && dup.id !== f.id) { toast(`That barcode is already on ${dup.name}.`); return; } }
+  delete f.tags;
   const saved = putFood(f);
-  const after = ED.afterSave, wasNew = ED.isNew;
+  const after = ED.afterSave, wasNew = ED.isNew, orig = ED.orig;
+  if (f.place) S.lastPlace = f.place;
   closeSheet(topSheet("editor"));
-  toast(wasNew ? `Saved ${saved.name} to your library` : `Saved ${saved.name}`);
+  if (wasNew || !propagateFood(saved, orig)) toast(wasNew ? `Saved ${saved.name} to your library` : `Saved ${saved.name}`);
   if (after) after(saved);
+}
+
+/* =========================================================
+   Places
+   ========================================================= */
+let PP = null;
+function openPlacePicker(current, onPick) {
+  PP = { onPick, q: "", adding: false, type: "restaurant" };
+  openSheet({ id: "places", cls: "tall", html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Where it’s from</h2><span></span></div>
+    <div class="search">${IC.search}<input id="ppQ" data-in="ppQ" placeholder="Search or add a place" autocomplete="off"></div></div><div class="sheet-body" id="ppBody"></div>`, onClose: () => { PP = null; } });
+  PP.current = current; renderPP();
+}
+function renderPP() {
+  if (!PP) return;
+  const q = PP.q.trim().toLowerCase(), all = placesList();
+  const counts = {}; foodsList().forEach(f => { if (f.place) counts[f.place] = (counts[f.place] || 0) + 1; });
+  let h = `<div class="list"><button class="row rowbtn plain${!PP.current ? " sel" : ""}" data-act="ppPick" data-n=""><span class="lbl">No place</span>${!PP.current ? `<span class="tick">${IC.check}</span>` : ""}</button></div>`;
+  PLACE_TYPES.forEach(t => {
+    const ps = all.filter(p => p.type === t.id && (!q || p.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    if (!ps.length) return;
+    h += `<div class="list-h">${t.em} ${t.plural}</div><div class="list">${ps.map(p => `<button class="row rowbtn plain${PP.current === p.name ? " sel" : ""}" data-act="ppPick" data-n="${esc(p.name)}"><span class="lbl">${esc(p.name)}</span><span class="muted">${counts[p.name] ? counts[p.name] + " food" + (counts[p.name] === 1 ? "" : "s") : ""}</span>${PP.current === p.name ? `<span class="tick">${IC.check}</span>` : ""}</button>`).join("")}</div>`;
+  });
+  const exact = all.some(p => p.name.toLowerCase() === q);
+  if (q && !exact) {
+    h += `<div class="list-h">Add “${esc(PP.q.trim())}” as</div><div class="type-pick">${PLACE_TYPES.map(t => `<button class="tp" data-act="ppAdd" data-t="${t.id}"><span>${t.em}</span>${t.name}</button>`).join("")}</div>`;
+  } else if (!q) h += `<p class="hint">Type a name above to add a new place, like a restaurant or your dining hall.</p>`;
+  setHTML($("#ppBody"), h); paintIcons($("#ppBody"));
+}
+function openPlaceEdit(name) {
+  const p = placesList().find(x => x.name === name); if (!p) return;
+  const n = foodsList().filter(f => f.place === name).length;
+  openSheet({ id: "placeEdit", cls: "small", html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Edit place</h2><button class="link" data-act="peSave" data-n="${esc(name)}">Save</button></div></div>
+    <div class="sheet-body"><div class="group"><div class="row"><span class="lbl">Name</span><input id="peName" value="${esc(p.name)}" autocomplete="off"></div></div>
+    <div class="list-h">Type</div><div class="type-pick" id="peType">${PLACE_TYPES.map(t => `<button class="tp ${p.type === t.id ? "on" : ""}" data-act="peType" data-t="${t.id}"><span>${t.em}</span>${t.name}</button>`).join("")}</div>
+    <p class="hint">${n} food${n === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} from here.</p>
+    <button class="btn danger block" style="margin-top:18px" data-act="peDelete" data-n="${esc(name)}">Delete place</button></div>` });
+  S.peType = p.type;
 }
 
 /* =========================================================
@@ -2258,20 +2532,20 @@ function renderEE() {
     <div class="ed-hero"><span class="ed-emoji" style="display:grid;place-items:center">${esc(e.emoji || "🍽️")}</span><input class="ed-name" data-in="eeName" value="${esc(e.name)}" aria-label="Name"></div>
     ${food ? `<div class="logger" style="border-radius:16px;background:var(--cell)">
       ${num(food.grams) > 0 ? `<div class="seg"><button class="${EE.unit === "srv" ? "on" : ""}" data-act="eeUnit" data-u="srv">Servings</button><button class="${EE.unit === "g" ? "on" : ""}" data-act="eeUnit" data-u="g">Grams</button></div>` : ""}
-      <div class="stepper"><button data-act="eeStep" data-d="-1" aria-label="Less">−</button><input id="eeQty" inputmode="decimal" value="${EE.qty}" data-in="eeQty" aria-label="Amount"><button data-act="eeStep" data-d="1" aria-label="More">+</button><span class="u">${EE.unit === "g" ? "grams" : "× " + esc(food.serving || "serving")}</span></div>
+      <div class="stepper"><button data-act="eeStep" data-d="-1" aria-label="Less">−</button><input id="eeQty" inputmode="decimal" value="${EE.qty}" data-in="eeQty" aria-label="Amount"><button data-act="eeStep" data-d="1" aria-label="More">+</button></div><div class="u-line">${EE.unit === "g" ? "grams" : "× " + esc(food.serving || "serving")}</div>
     </div>` : ""}
     <div class="group" style="margin-top:14px">
       <div class="row"><span class="lbl">Calories</span><input id="eeCal" data-in="eeCal" inputmode="decimal" value="${e.cal}"></div>
       <div class="row"><span class="lbl">Protein</span><input id="eePro" data-in="eePro" inputmode="decimal" value="${e.pro}"><span class="unit">g</span></div>
     </div>
-    <div class="list-h">Meal</div>
-    <div class="seg">${MEALS.map(m => `<button class="${(e.meal || "snack") === m.id ? "on" : ""}" data-act="eeMeal" data-m="${m.id}">${m.name}</button>`).join("")}</div>
+    <div class="group" style="margin-top:14px"><div class="row"><span class="lbl">Time</span><input id="eeTime" type="time" value="${(() => { const t = new Date(num(e.t) || Date.now()); return pad(t.getHours()) + ":" + pad(t.getMinutes()); })()}" aria-label="Time eaten"></div></div>
+    <p class="hint">Changing the time moves it to the matching part of the day.</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px">
       <button class="btn" data-act="eeDup">Log again ${EE.date === todayKey() ? "" : "today"}</button>
       ${food ? `<button class="btn" data-act="eeOpenFood">Edit food</button>` : `<button class="btn" data-act="eeSaveLib">Save to library</button>`}
     </div>
     <button class="btn danger block" style="margin-top:10px" data-act="eeDelete">Delete entry</button>
-    <p class="hint" style="text-align:center">Logged ${new Date(num(e.t) || Date.now()).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${e.est ? ", estimated" : ""}</p>`;
+    ${e.est ? `<p class="hint" style="text-align:center">This is an estimate.</p>` : ""}`;
 }
 function eeRecalc() {
   if (!EE || !EE.food) return;
@@ -2312,29 +2586,42 @@ const wModeHTML = () => [["atleast", "Eat at least"], ["near", "Land near"], ["u
    Sign in
    ========================================================= */
 let AUTH = null;
-function openAuth() {
-  if (topSheet("auth")) return;
-  AUTH = { up: false, busy: false, msg: "", ok: "" };
-  openSheet({ id: "auth", cls: "small", locked: true, html: `<div class="sheet-body welcome" id="authBody"></div>`, onClose: () => { AUTH = null; } });
+function showAuthScreen() {
+  if ($("#authScreen")) return;
+  AUTH = { up: false, busy: false, msg: "", ok: "", stage: "form" };
+  const el = document.createElement("div"); el.id = "authScreen"; el.className = "screen";
+  el.innerHTML = `<div class="screen-card" id="authBody"></div>`;
+  document.body.append(el);
   renderAuth();
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("in")));
 }
+function hideAuthScreen() {
+  const el = $("#authScreen"); if (!el) return;
+  el.classList.remove("in"); el.classList.add("out");
+  setTimeout(() => { el.remove(); AUTH = null; maybeWelcome(); }, 420);
+}
+function openAuth() { showAuthScreen(); }
 function renderAuth() {
   const b = $("#authBody"); if (!b || !AUTH) return;
   const em = $("#auEmail") ? $("#auEmail").value : "";
-  b.innerHTML = `<div class="ring-wrap auth-mark">${logoSVG(132)}</div>
-    <h2>${AUTH.up ? "Create your account" : "Sign in to CalTrack"}</h2>
-    <p>${AUTH.up ? "One account keeps your phone and computer in sync." : "Your log syncs between every device you sign in on."}</p>
+  if (AUTH.stage === "loading") {
+    b.innerHTML = `<div class="auth-mark loading">${logoSVG(120)}</div><h2>Loading your log</h2><p class="auth-sub">Syncing your foods and history…</p><div class="spinner" style="margin:18px auto 0"></div>`;
+    return;
+  }
+  b.innerHTML = `<div class="auth-mark">${logoSVG(120)}</div>
+    <h2>${AUTH.up ? "Create your account" : "Welcome back"}</h2>
+    <p class="auth-sub">${AUTH.up ? "One account keeps your phone and computer in sync." : "Sign in to pick up where you left off."}</p>
     <div class="group">
-      <div class="row"><input id="auEmail" type="email" autocomplete="email" autocapitalize="off" placeholder="Email" style="text-align:left;width:100%" value="${esc(em)}" enterkeyhint="next"></div>
-      <div class="row"><input id="auPass" type="password" autocomplete="${AUTH.up ? "new-password" : "current-password"}" placeholder="${AUTH.up ? "Password, at least 6 characters" : "Password"}" style="text-align:left;width:100%" enterkeyhint="go"></div>
+      <div class="row"><input id="auEmail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Email" class="full" value="${esc(em)}" enterkeyhint="next"></div>
+      <div class="row"><input id="auPass" type="password" autocomplete="${AUTH.up ? "new-password" : "current-password"}" placeholder="${AUTH.up ? "Password, at least 6 characters" : "Password"}" class="full" enterkeyhint="go"></div>
     </div>
-    ${AUTH.msg ? `<p class="hint" style="color:var(--bad);text-align:left">${esc(AUTH.msg)}</p>` : ""}${AUTH.ok ? `<p class="hint" style="color:var(--good);text-align:left">${esc(AUTH.ok)}</p>` : ""}
-    <button class="btn primary block" style="margin-top:16px" data-act="authGo" ${AUTH.busy ? "disabled" : ""}>${AUTH.busy ? "One moment…" : AUTH.up ? "Create account" : "Sign in"}</button>
-    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px">
+    <div class="auth-msg">${AUTH.msg ? `<p class="bad">${esc(AUTH.msg)}</p>` : ""}${AUTH.ok ? `<p class="ok">${esc(AUTH.ok)}</p>` : ""}</div>
+    <button class="btn primary block" data-act="authGo" ${AUTH.busy ? "disabled" : ""}>${AUTH.busy ? "Signing in…" : AUTH.up ? "Create account" : "Sign in"}</button>
+    <div class="auth-links">
       <button class="link" data-act="authToggle">${AUTH.up ? "I already have an account" : "Create an account"}</button>
       ${AUTH.up ? "" : `<button class="link" data-act="authReset">Forgot password?</button>`}
     </div>
-    <button class="link" style="margin-top:12px;color:var(--text2);font-weight:500" data-act="authLocal">Use on this device only</button>`;
+    <button class="link quiet" data-act="authLocal">Use on this device only</button>`;
 }
 function authMsg(e) {
   const c = (e && e.code) || "";
@@ -2396,7 +2683,7 @@ function parseDateCell(v) {
 }
 function planFoods(text) {
   const rows = parseTable(text); if (!rows.length) return null;
-  const spec = [["cal", /cal|kcal|energy/], ["pro", /prot/], ["grams", /gram|\(g\)|weight|\bg\b/], ["name", /name|food|item|descr|recipe/], ["serving", /serv|unit|size|portion|amount|qty/], ["tags", /tag|categ|place|location|source|where/], ["fav", /fav|star/], ["barcode", /barcode|upc|ean/]];
+  const spec = [["cal", /cal|kcal|energy/], ["pro", /prot/], ["grams", /gram|\(g\)|weight|\bg\b/], ["name", /name|food|item|descr|recipe/], ["serving", /serv|unit|size|portion|amount|qty/], ["ptype", /place type|type of place/], ["place", /place|where|source|location|restaurant|store/], ["tags", /tag|categ/], ["fav", /fav|star/], ["barcode", /barcode|upc|ean/]];
   let idx = mapHeaders(rows[0], spec); let data = rows.slice(1);
   if (idx.name == null && idx.cal == null) { idx = { name: 0, cal: 1, pro: 2, serving: 3 }; data = rows; }
   if (idx.name == null) idx.name = 0;
@@ -2408,7 +2695,7 @@ function planFoods(text) {
     if (have.has(name.toLowerCase())) { skipped.push(name); return; }
     have.add(name.toLowerCase());
     const g = idx.grams != null ? numCell(r[idx.grams]) : NaN;
-    out.push({ id: uid(), name: name.slice(0, 80), emoji: guessEmoji(name), kind: "food", serving: (idx.serving != null && r[idx.serving]) ? r[idx.serving].slice(0, 50) : "1 serving", grams: g > 0 ? r1(g) : null, cal: r0(cal), pro: r1(numCell(r[idx.pro]) || 0), tags: idx.tags != null && r[idx.tags] ? r[idx.tags].split(/[,;|\/]/).map(x => x.trim()).filter(Boolean).slice(0, 6) : [], fav: idx.fav != null ? /^(y|yes|true|1|x|★|⭐)/i.test(r[idx.fav] || "") : false, barcode: idx.barcode != null ? String(r[idx.barcode] || "").replace(/\D/g, "") : "", uses: 0, created: Date.now() });
+    out.push({ id: uid(), name: name.slice(0, 80), emoji: guessEmoji(name), kind: "food", serving: (idx.serving != null && r[idx.serving]) ? r[idx.serving].slice(0, 50) : "1 serving", grams: g > 0 ? r1(g) : null, cal: r0(cal), pro: r1(numCell(r[idx.pro]) || 0), ...(() => { const tags = idx.tags != null && r[idx.tags] ? r[idx.tags].split(/[,;|\/]/).map(x => x.trim()).filter(Boolean) : []; const pn = idx.place != null ? String(r[idx.place] || "").trim() : ""; const tyRaw = idx.ptype != null ? String(r[idx.ptype] || "").toLowerCase() : ""; const ty = PLACE_TYPES.find(t => tyRaw && (t.id === tyRaw || t.name.toLowerCase() === tyRaw || t.plural.toLowerCase() === tyRaw)); const p = pn ? { name: pn.slice(0, 40), type: ty ? ty.id : placeTypeOf(pn) || guessType(pn) } : inferPlace(tags); return { place: p ? p.name : "", _ptype: p ? p.type : null }; })(), fav: idx.fav != null ? /^(y|yes|true|1|x|★|⭐)/i.test(r[idx.fav] || "") : false, barcode: idx.barcode != null ? String(r[idx.barcode] || "").replace(/\D/g, "") : "", uses: 0, created: Date.now() });
   });
   return { items: out, skipped, cols: Object.keys(idx) };
 }
@@ -2433,7 +2720,7 @@ function openImport(kind) {
   IMP = { kind, text: "", plan: null };
   const title = { foods: "Import foods", history: "Import past days", backup: "Restore backup" }[kind];
   const help = {
-    foods: "Paste rows copied from your spreadsheet, or choose a CSV file. Include a header row with columns like Name, Calories, Protein, and optionally Serving, Grams, Tags, Favorite.",
+    foods: "Paste rows copied from your spreadsheet, or choose a CSV file. Include a header row with columns like Name, Calories, Protein, and optionally Serving, Grams, Place, Favorite.",
     history: "Paste your daily log with Date, Calories, and Protein columns, plus Weight if you track it. Each day becomes one imported total, so your streaks and history carry over. Days you’ve already logged here are skipped.",
     backup: "Choose a CalTrack backup file (.json). Foods and entries you already have are kept, and anything missing is added."
   }[kind];
@@ -2461,7 +2748,7 @@ function impPreview() {
     const p = IMP.kind === "foods" ? planFoods(IMP.text) : planHistory(IMP.text); IMP.plan = p;
     if (p) {
       n = p.items.length;
-      if (IMP.kind === "foods") h = `<div class="list">${p.items.slice(0, 6).map(f => `<div class="li"><span class="em">${f.emoji}</span><div class="f-main"><div class="f-name">${esc(f.name)}</div><div class="f-sub">${esc(f.serving)} · ${fmt(f.cal)} cal · <b>${fmtG(f.pro)}</b></div></div></div>`).join("")}</div>`;
+      if (IMP.kind === "foods") h = `<div class="list">${p.items.slice(0, 6).map(f => `<div class="li"><span class="em${f._ptype ? " pt-" + f._ptype : ""}">${f.emoji}</span><div class="f-main"><div class="f-name">${esc(f.name)}</div><div class="f-sub">${esc([f.serving, f.place].filter(Boolean).join(" · "))}</div><div class="f-nums num"><b>${fmt(f.cal)}</b> cal · <b class="pro">${fmtG(f.pro)}</b> protein</div></div></div>`).join("")}</div>`;
       else h = `<div class="list">${p.items.slice(0, 6).map(d => `<div class="row"><span class="lbl">${esc(dateShort(d.k))}</span><span class="num">${d.food ? `${fmt(d.cal)} cal · ${fmtG(d.pro)}` : ""}${d.w ? `${d.food ? " · " : ""}${r1(d.w)} ${settings().wUnit}` : ""}</span></div>`).join("")}</div>`;
       h += `<p class="hint">${n} ready to import${n > 6 ? ", showing the first 6" : ""}.${p.skipped.length ? ` ${p.skipped.length} skipped because they already exist or had no numbers.` : ""}</p>`;
     }
@@ -2471,7 +2758,7 @@ function impPreview() {
 function impRun() {
   if (!IMP || !IMP.plan) return;
   let msg = "";
-  if (IMP.kind === "foods") { IMP.plan.items.forEach(f => putFood(f)); const newTags = [...new Set(IMP.plan.items.flatMap(f => f.tags))].filter(t => !settings().tags.includes(t)); if (newTags.length) putSettings({ tags: [...settings().tags, ...newTags] }); msg = `Imported ${IMP.plan.items.length} foods.`; }
+  if (IMP.kind === "foods") { const ps = []; IMP.plan.items.forEach(f => { if (f.place) ps.push({ name: f.place, type: f._ptype }); const g = { ...f }; delete g._ptype; putFood(g); }); ensurePlaces(ps); if (!settings().placesV) putSettings({ placesV: 1 }); msg = `Imported ${IMP.plan.items.length} foods.`; }
   else if (IMP.kind === "history") {
     IMP.plan.items.forEach(d => {
       if (d.food) { (S.pend.days[d.k] ||= []).push({ t: "add", e: { id: uid(), foodId: null, name: "Imported total", emoji: "📋", qty: null, unit: "srv", srv: "", cal: r0(d.cal), pro: r1(d.pro), meal: "snack", t: parseKey(d.k).getTime() + 12 * 3600e3, imported: true, tags: [] } }); schedule("day:" + d.k, () => writeDay(d.k)); }
@@ -2500,13 +2787,13 @@ function exportTotals() {
   saveFile(`caltrack-daily-totals-${todayKey()}.csv`, toCSV(rows));
 }
 function exportLog() {
-  const rows = [["Date", "Meal", "Food", "Amount", "Calories", "Protein (g)", "Estimated"]];
-  knownDayKeys().map(composeDay).forEach(d => d.entries.forEach(e => rows.push([d.date, mealName(e.meal), e.name, entrySub(e), e.cal, e.pro, e.est ? "Yes" : ""])));
+  const rows = [["Date", "Time", "Part of day", "Food", "Amount", "Calories", "Protein (g)", "Estimated"]];
+  knownDayKeys().map(composeDay).forEach(d => d.entries.slice().sort((a, b) => num(a.t) - num(b.t)).forEach(e => rows.push([d.date, fmtTime(e.t), sectionOf(e.t).name, e.name, entrySub(e), e.cal, e.pro, e.est ? "Yes" : ""])));
   saveFile(`caltrack-entries-${todayKey()}.csv`, toCSV(rows));
 }
 function exportLib() {
-  const rows = [["Name", "Type", "Serving", "Grams", "Calories", "Protein (g)", "Tags", "Favorite", "Barcode"]];
-  foodsList().sort((a, b) => a.name.localeCompare(b.name)).forEach(f => rows.push([f.name, f.kind === "recipe" ? "Recipe" : f.kind === "meal" ? "Meal" : "Food", f.serving, f.grams ?? "", f.cal, f.pro, (f.tags || []).join("; "), f.fav ? "Yes" : "", f.barcode || ""]));
+  const rows = [["Name", "Type", "Serving", "Grams", "Calories", "Protein (g)", "Place", "Place type", "Favorite", "Barcode"]];
+  foodsList().sort((a, b) => a.name.localeCompare(b.name)).forEach(f => { const p = placeOf(f); rows.push([f.name, f.kind === "recipe" ? "Recipe" : f.kind === "meal" ? "Meal" : "Food", f.serving, f.grams ?? "", f.cal, f.pro, p ? p.name : "", p ? ptype(p.type).name : "", f.fav ? "Yes" : "", f.barcode || ""]); });
   saveFile(`caltrack-library-${todayKey()}.csv`, toCSV(rows));
 }
 function backup() {
@@ -2518,10 +2805,63 @@ function backup() {
    ========================================================= */
 function shiftDay(n) { S.date = addDays(S.date, n); S.view = "today"; render(); }
 function goToday() { S.date = todayKey(); S.view = "today"; render(); }
+function flashPlus(el) {
+  if (!el) return;
+  if (el.classList.contains("plus")) { el.classList.add("done"); el.innerHTML = IC.check; setTimeout(() => { el.classList.remove("done"); el.innerHTML = IC.plus; }, 1100); }
+  if (el.classList.contains("tile")) { el.classList.remove("ok"); void el.offsetWidth; el.classList.add("ok"); setTimeout(() => el.classList.remove("ok"), 1100); }
+}
+function logFromLibrary(f, q, date) {
+  if (f.kind === "meal") logMeal(f, q ? q.qty : 1, null, date);
+  else { const x = q || defaultQty(f); logFood(f, x.qty, x.unit, null, date); }
+}
+function repeatSection(secId) {
+  const k = S.date, prev = composeDay(addDays(k, -1)).entries.filter(e => sectionOf(e.t).id === secId);
+  if (!prev.length) return;
+  const ids = [], t0 = stampFor(k);
+  prev.forEach((e, i) => { const n = { ...e, id: uid(), t: t0 + i, est: e.est }; ids.push(n.id); markFresh(n.id); (S.pend.days[k] ||= []).push({ t: "add", e: n }); });
+  savePending(); schedule("day:" + k, () => writeDay(k)); render();
+  toast(`Added ${prev.length} item${prev.length === 1 ? "" : "s"}`, { undo: () => { ids.forEach(id => (S.pend.days[k] ||= []).push({ t: "del", id })); savePending(); schedule("day:" + k, () => writeDay(k)); render(); } });
+}
+
+/* ---- desktop command bar ---- */
+const CMD = { sel: 0, items: [] };
+function cmdItems(q) {
+  q = q.trim().toLowerCase(); const out = [];
+  if (!q) {
+    usualNow().forEach(f => out.push({ type: "food", f, hint: "Usually around now" }));
+    foodsList().filter(f => num(f.lastUsed) > 0 && !out.some(o => o.f && o.f.id === f.id)).sort((a, b) => num(b.lastUsed) - num(a.lastUsed)).slice(0, 6 - out.length).forEach(f => out.push({ type: "food", f, hint: "Recent" }));
+    out.push({ type: "sheet", label: "Open the full log sheet" });
+    return out;
+  }
+  foodsList().filter(f => f.name.toLowerCase().includes(q) || String(f.place || "").toLowerCase().includes(q))
+    .sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || (num(b.uses) - num(a.uses))).slice(0, 7)
+    .forEach(f => out.push({ type: "food", f }));
+  out.push({ type: "quick", label: `Quick add “${q}” with your own numbers` });
+  if (S.ai) out.push({ type: "est", label: `Estimate “${q}” with AI` });
+  return out;
+}
+function renderCmd(show) {
+  const drop = $("#cmdDrop"), inp = $("#cmdQ"); if (!drop || !inp) return;
+  if (!show) { drop.hidden = true; return; }
+  CMD.items = cmdItems(inp.value); CMD.sel = Math.min(CMD.sel, CMD.items.length - 1);
+  drop.innerHTML = CMD.items.map((it, i) => {
+    if (it.type === "food") { const x = defaultQty(it.f), n = nutrFor(it.f, x.qty, x.unit), p = placeOf(it.f); return `<button class="cmd-it${i === CMD.sel ? " sel" : ""}" data-act="cmdGo" data-i="${i}"><span class="em${p ? " pt-" + p.type : ""}">${esc(it.f.emoji || "🍽️")}</span><span class="ci-main"><b>${esc(it.f.name)}</b><small>${esc([qtyText(it.f, x.qty, x.unit), p && p.name, it.hint].filter(Boolean).join(" · "))}</small></span><span class="ci-nums num">${fmt(n.cal)} cal · <b class="pro">${fmtG(n.pro)}</b></span><span class="kbd">↵</span></button>`; }
+    return `<button class="cmd-it act${i === CMD.sel ? " sel" : ""}" data-act="cmdGo" data-i="${i}"><span class="em">${it.type === "est" ? IC.sparkle : it.type === "quick" ? IC.bolt : IC.plus}</span><span class="ci-main"><b>${esc(it.label)}</b></span></button>`;
+  }).join("");
+  drop.hidden = false;
+}
+function cmdRun(i) {
+  const it = CMD.items[i]; if (!it) return; const inp = $("#cmdQ"), q = inp ? inp.value.trim() : "";
+  if (it.type === "food") { logFromLibrary(it.f, null, S.date); if (inp) { inp.value = ""; CMD.sel = 0; renderCmd(document.activeElement === inp); } return; }
+  if (inp) { inp.value = ""; inp.blur(); } renderCmd(false);
+  if (it.type === "sheet") openAdd({});
+  else if (it.type === "quick") openAdd({ tab: "quick", q });
+  else if (it.type === "est") openAdd({ tab: "estimate", est: q });
+}
 
 const ACT = {
   nav: el => { if (el.dataset.v === "today" && S.view === "today") S.date = todayKey(); S.view = el.dataset.v; render(); },
-  openAdd: el => openAdd({ meal: el.dataset.meal }),
+  openAdd: el => openAdd({}),
   closeSheet: () => closeSheet(),
   dayPrev: () => shiftDay(-1),
   dayNext: () => shiftDay(1),
@@ -2529,20 +2869,15 @@ const ACT = {
   pickDay: el => { S.date = el.dataset.k; S.view = "today"; render(); },
   quickLog: el => {
     const f = getFood(el.dataset.id); if (!f) return;
-    const q = el.dataset.qty ? { qty: num(el.dataset.qty), unit: el.dataset.unit || "srv" } : defaultQty(f);
-    const meal = ADD ? ADD.meal : mealForNow(), date = ADD ? ADD.date : (S.view === "today" ? S.date : todayKey());
-    if (ADD) ADD.hold = Date.now() + 1200;
-    if (f.kind === "meal") logMeal(f, 1, meal, date); else logFood(f, q.qty, q.unit, meal, date);
-    if (el.classList.contains("plus")) { el.classList.add("done"); el.innerHTML = IC.check; setTimeout(() => { el.classList.remove("done"); el.innerHTML = IC.plus; }, 1100); }
+    const q = el.dataset.qty ? { qty: num(el.dataset.qty), unit: el.dataset.unit || "srv" } : null;
+    const date = ADD ? ADD.date : (S.view === "today" ? S.date : todayKey());
+    if (ADD) ADD.hold = Date.now() + 1400;
+    logFromLibrary(f, q, date); flashPlus(el);
   },
   editEntry: el => openEntryEditor(S.date, el.dataset.id),
-  repeatMeal: el => {
-    const m = el.dataset.meal, k = S.date, prev = composeDay(addDays(k, -1)).entries.filter(e => (e.meal || "snack") === m);
-    const ids = [];
-    prev.forEach((e, i) => { const n = { ...e, id: uid(), t: Date.now() + i }; ids.push(n.id); (S.pend.days[k] ||= []).push({ t: "add", e: n }); });
-    savePending(); schedule("day:" + k, () => writeDay(k)); render();
-    toast(`Added ${prev.length} item${prev.length === 1 ? "" : "s"} to ${mealName(m)}`, { undo: () => { ids.forEach(id => (S.pend.days[k] ||= []).push({ t: "del", id })); savePending(); schedule("day:" + k, () => writeDay(k)); render(); } });
-  },
+  repeatSec: el => repeatSection(el.dataset.sec),
+  nudgeOff: () => { const d = composeDay(todayKey()); LS.set(K.nudge, { date: d.date, after: d.entries.reduce((a, e) => Math.max(a, num(e.t)), 0) }); render(); },
+  fitsMore: () => { S.fitsMore = !S.fitsMore; render(); },
   starter: () => addStarter(),
   newFood: el => openFoodEditor(null, el && el.dataset.name ? { name: el.dataset.name, emoji: guessEmoji(el.dataset.name) } : {}),
   newRecipe: () => openFoodEditor(null, { kind: "recipe", serving: "1 serving" }),
@@ -2552,44 +2887,65 @@ const ACT = {
   migrate: () => migrateLocal(),
   dismissMigrate: () => { LS.set(K.migrated, true); S.migrate = null; render(); },
   libFilter: el => { S.lib.filter = el.dataset.v; render(); },
-  libTag: el => { S.lib.tag = S.lib.tag === el.dataset.t ? null : el.dataset.t; render(); },
+  libClear: () => { S.lib = { ...S.lib, q: "", filter: "all", place: "" }; const s = $("#lSearch"); if (s) s.value = ""; render(); },
+  libSortBy: el => { const k = el.dataset.k; if (!k) return; if (S.lib.sort === k) S.lib.dir = -(S.lib.dir || 1); else { S.lib.sort = k; S.lib.dir = 1; } render(); },
   histRange: el => { S.histRange = num(el.dataset.n); S.chartPick = null; render(); },
   chartDay: el => { S.chartPick = S.chartPick === el.dataset.k ? null : el.dataset.k; render(); },
   calNav: el => { const m = (S.calMonth || todayKey().slice(0, 7)) + "-01"; const d = parseKey(m); d.setMonth(d.getMonth() + num(el.dataset.d)); const nk = dkey(d).slice(0, 7); if (nk > todayKey().slice(0, 7)) return; S.calMonth = nk; render(); },
-  setMode: el => { putSettings({ calMode: el.dataset.v }); mountedSettingsRefresh(); },
+  setMode: el => { setGoals({ calMode: el.dataset.v }); mountedSettingsRefresh(); },
   setTheme: el => { LS.set(K.theme, el.dataset.v); applyTheme(); mountedSettingsRefresh(); },
   setHand: el => { LS.set(K.hand, el.dataset.v); mountedSettingsRefresh(); },
-  tagAdd: () => { const i = $("#newTag"); const t = i ? i.value.trim().slice(0, 30) : ""; if (!t) return; const s = settings(); if (!s.tags.includes(t)) putSettings({ tags: [...s.tags, t] }); i.value = ""; mountedSettingsRefresh(); },
-  tagDel: async el => {
-    const t = el.dataset.t; const using = foodsList().filter(f => (f.tags || []).includes(t));
-    if (using.length && !(await confirmSheet(`Remove “${t}”?`, `It’s on ${using.length} food${using.length === 1 ? "" : "s"}. The tag comes off those too.`, "Remove tag"))) return;
-    putSettings({ tags: settings().tags.filter(x => x !== t) });
-    using.forEach(f => putFood({ ...f, tags: f.tags.filter(x => x !== t) }));
-    if (S.lib.tag === t) S.lib.tag = null; mountedSettingsRefresh();
-  },
-  pcUse: el => { putSettings({ goalPro: num(el.dataset.v) }); toast(`Protein goal set to ${el.dataset.v} g`); mountedSettingsRefresh(); },
+  pcUse: el => { setGoals({ goalPro: num(el.dataset.v) }); mountedSettingsRefresh(); },
   exportTotals, exportLog, exportLib, backup,
   copyText: () => { const t = $("#txtOut"); if (!t) return; t.select(); let ok = false; try { ok = document.execCommand("copy"); } catch {} if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => toast("Copied"), () => { if (!ok) toast("Select the text and copy it."); }); else toast(ok ? "Copied" : "Select the text and copy it."); },
   cfOk: () => { const r = topSheet("confirm"); if (r && r.resolve) r.resolve(true); },
+  cmdGo: el => cmdRun(num(el.dataset.i)),
+
+  /* places */
+  placeNew: () => openPlacePicker(null, p => { if (p) toast(`Added ${p}`); mountedSettingsRefresh(); }),
+  placeEdit: el => openPlaceEdit(el.dataset.n),
+  peType: el => { S.peType = el.dataset.t; $$("#peType .tp").forEach(b => b.classList.toggle("on", b === el)); },
+  peSave: el => {
+    const old = el.dataset.n, nn = ($("#peName").value || "").trim().slice(0, 40); if (!nn) { toast("Give the place a name."); return; }
+    const list = placesList(); if (nn.toLowerCase() !== old.toLowerCase() && list.some(p => p.name.toLowerCase() === nn.toLowerCase())) { toast("There’s already a place with that name."); return; }
+    putSettings({ places: list.map(p => p.name === old ? { name: nn, type: S.peType || p.type } : p) });
+    if (nn !== old) foodsList().filter(f => f.place === old).forEach(f => putFood({ ...f, place: nn }));
+    if (S.lib.place === old) S.lib.place = nn;
+    closeSheet(topSheet("placeEdit")); mountedSettingsRefresh();
+  },
+  peDelete: async el => {
+    const n = el.dataset.n, using = foodsList().filter(f => f.place === n);
+    if (!(await confirmSheet(`Delete ${n}?`, using.length ? `${using.length} food${using.length === 1 ? "" : "s"} will have no place. The foods stay in your library.` : "This place isn’t used by any foods.", "Delete place"))) return;
+    putSettings({ places: placesList().filter(p => p.name !== n) }); using.forEach(f => putFood({ ...f, place: "" }));
+    if (S.lib.place === n) S.lib.place = "";
+    closeSheet(topSheet("placeEdit")); mountedSettingsRefresh();
+  },
+  ppPick: el => { const n = el.dataset.n, cb = PP && PP.onPick; closeSheet(topSheet("places")); if (cb) cb(n); },
+  ppAdd: el => {
+    const name = (PP && PP.q || "").trim().slice(0, 40); if (!name) return;
+    ensurePlaces([{ name, type: el.dataset.t }]);
+    const cb = PP.onPick; closeSheet(topSheet("places")); if (cb) cb(name);
+  },
 
   /* add sheet */
-  addMeal: el => { ADD.meal = el.dataset.m; renderAddTop(); if (ADD.tab !== "foods" || ADD.expanded) renderAddBody(); },
   addTab: el => { ADD.tab = el.dataset.t; ADD.expanded = null; renderAddTop(); renderAddBody(); $("#addBody").scrollTop = 0; },
-  addTag: el => { ADD.tag = ADD.tag === el.dataset.t ? null : el.dataset.t; renderAddBody(); },
-  addExpand: el => { const id = el.dataset.id; if (ADD.expanded === id) ADD.expanded = null; else { const f = getFood(id); if (!f) return; const q = defaultQty(f); ADD.expanded = id; ADD.qty = q.qty; ADD.unit = q.unit; } renderAddBody(); },
-  addInstant: el => ACT.quickLog(el),
+  addFilter: el => { ADD.filter = el.dataset.v; ADD.expanded = null; renderAddBody(true); },
+  favAll: () => { ADD.favAll = !ADD.favAll; renderAddBody(true); },
+  addExpand: el => { const id = el.dataset.id; if (ADD.expanded === id) ADD.expanded = null; else { const f = getFood(id); if (!f) return; const q = f.kind === "meal" ? { qty: 1, unit: "srv" } : defaultQty(f); ADD.expanded = id; ADD.qty = q.qty; ADD.unit = q.unit; } renderAddBody(true); },
   lgUnit: el => {
     const f = getFood(ADD.expanded); if (!f) return; const u = el.dataset.u; if (u === ADD.unit) return;
     ADD.qty = u === "g" ? r0(num(ADD.qty) * num(f.grams)) || 100 : Math.round(num(ADD.qty) / num(f.grams) * 4) / 4 || 1;
-    ADD.unit = u; renderAddBody();
+    ADD.unit = u; renderAddBody(true);
   },
-  lgStep: el => { const st = ADD.unit === "g" ? 10 : 0.5, mn = ADD.unit === "g" ? 1 : 0.25; let q = num(ADD.qty) + num(el.dataset.d) * st; if (ADD.unit !== "g") q = Math.round(q * 4) / 4; ADD.qty = Math.max(mn, Math.round(q * 100) / 100); renderAddBody(); },
-  lgPreset: el => { ADD.qty = num(el.dataset.v); renderAddBody(); },
+  lgStep: el => { const st = ADD.unit === "g" ? 10 : 0.5, mn = ADD.unit === "g" ? 1 : 0.25; let q = num(ADD.qty) + num(el.dataset.d) * st; if (ADD.unit !== "g") q = Math.round(q * 4) / 4; ADD.qty = Math.max(mn, Math.round(q * 100) / 100); renderAddBody(true); },
+  lgPreset: el => { ADD.qty = num(el.dataset.v); renderAddBody(true); },
   lgLog: el => {
     const f = getFood(el.dataset.id); if (!f) return;
-    ADD.hold = Date.now() + 1200;
-    if (f.kind === "meal") { logMeal(f, ADD.qty, ADD.meal, ADD.date); ADD.expanded = null; renderAddBody(); return; }
-    if (logFood(f, ADD.qty, ADD.unit, ADD.meal, ADD.date)) { ADD.expanded = null; if (ADD.scan.state === "found") ADD.scan = { state: "idle" }; renderAddBody(); const row = $(`#addBody .li[data-id="${CSS.escape(f.id)}"]`); if (row) row.classList.add("flash"); }
+    ADD.hold = Date.now() + 1400;
+    if (f.kind === "meal") logMeal(f, ADD.qty, null, ADD.date);
+    else if (!logFood(f, ADD.qty, ADD.unit, null, ADD.date)) return;
+    ADD.expanded = null; if (ADD.scan.state === "found") ADD.scan = { state: "idle" };
+    renderAddBody(true); const row = $(`#addBody .li[data-id="${CSS.escape(f.id)}"]`); if (row) row.classList.add("flash");
   },
   toQuick: () => { ADD.tab = "quick"; renderAddTop(); renderAddBody(); const c = $("#qCal"); if (c) c.focus(); },
   toEstimate: () => { ADD.est.text = ADD.q; ADD.tab = "estimate"; renderAddTop(); renderAddBody(); },
@@ -2600,65 +2956,61 @@ const ACT = {
     let foodId = null;
     if ($("#qSave").checked) {
       if (!name) { toast("Add a name to save it to your library."); $("#qName").focus(); return; }
-      const f = putFood({ id: uid(), name, emoji: guessEmoji(name), kind: "food", serving: "1 serving", grams: null, cal: r0(c), pro: r1(p), tags: [], fav: false, barcode: "", uses: 1, lastQty: 1, lastUnit: "srv", lastUsed: Date.now(), created: Date.now() });
+      const f = putFood({ id: uid(), name, emoji: guessEmoji(name), kind: "food", serving: "1 serving", grams: null, cal: r0(c), pro: r1(p), place: "", fav: false, barcode: "", uses: 1, lastQty: 1, lastUnit: "srv", lastUsed: Date.now(), created: Date.now() });
       foodId = f.id;
     }
-    const e = logCustom(ADD.date, ADD.meal, name || "Quick add", foodId ? guessEmoji(name) : "⚡", c, p, foodId ? { foodId, qty: 1, srv: "1 serving" } : {});
-    const d = ADD.date;
-    toast(`Logged ${e.name} to ${mealName(ADD.meal)}`, { undo: () => delEntry(d, e.id) });
+    const d = ADD.date, e = logCustom(d, null, name || "Quick add", foodId ? guessEmoji(name) : "⚡", c, p, foodId ? { foodId, qty: 1, srv: "1 serving" } : {});
+    toast(`Logged ${e.name}`, { undo: () => delEntry(d, e.id) });
     $("#qName").value = ""; $("#qCal").value = ""; $("#qPro").value = ""; $("#qSave").checked = false; ADD.q = ""; const aq = $("#addQ"); if (aq) aq.value = "";
   },
   estPhoto: () => pickImage(false, async file => {
     if (!ADD) return;
     try { const { url } = await fileToImage(file); ADD.est.photo = file; ADD.est.photoURL = url; } catch { toast("That photo couldn’t be opened."); }
-    renderAddBody();
+    renderAddBody(true);
   }),
-  estPhotoClear: () => { ADD.est.photo = null; ADD.est.photoURL = null; renderAddBody(); },
+  estPhotoClear: () => { ADD.est.photo = null; ADD.est.photoURL = null; renderAddBody(true); },
   estRun: () => estRun(),
+  estCancel: () => { if (ADD && ADD.est.ctrl) ADD.est.ctrl.abort(); },
   estToggle: el => { const i = num(el.dataset.i); ADD.est.sel[i] = !ADD.est.sel[i]; $("#estOut").innerHTML = estOutHTML(); paintIcons($("#estOut")); },
   estLogOne: () => {
     const items = estSelected(); if (!items.length) return;
-    const name = estName(); const saved = estMaybeSave(items, name);
+    const name = estName(), saved = estMaybeSave(items, name);
     const cal = items.reduce((a, x) => a + x.cal, 0), pro = items.reduce((a, x) => a + x.pro, 0), d = ADD.date;
-    const e = logCustom(d, ADD.meal, name, items[0].emoji, cal, pro, { est: true, ...(saved ? { foodId: saved.id, qty: 1, srv: "1 meal" } : {}) });
-    toast(`Logged ${fmt(cal)} cal estimate to ${mealName(ADD.meal)}`, { undo: () => delEntry(d, e.id) });
-    ADD.est = { text: "", photo: null, photoURL: null, busy: false, res: null, sel: [], err: "" }; renderAddBody();
+    const e = logCustom(d, null, name, items[0].emoji, cal, pro, { est: true, ...(saved ? { foodId: saved.id, qty: 1, srv: "1 meal" } : {}) });
+    toast(`Logged about ${fmt(cal)} cal`, { undo: () => delEntry(d, e.id) });
+    ADD.est = { text: "", photo: null, photoURL: null, busy: false, res: null, sel: [], err: "", ctrl: null, t0: 0 }; renderAddBody(true);
   },
   estLogEach: () => {
     const items = estSelected(); if (!items.length) return;
     estMaybeSave(items, estName());
-    const d = ADD.date, ids = items.map(x => logCustom(d, ADD.meal, x.name, x.emoji, x.cal, x.pro, { est: true }).id);
+    const d = ADD.date, ids = items.map(x => logCustom(d, null, x.name, x.emoji, x.cal, x.pro, { est: true }).id);
     toast(`Logged ${items.length} estimated items`, { undo: () => ids.forEach(id => delEntry(d, id)) });
-    ADD.est = { text: "", photo: null, photoURL: null, busy: false, res: null, sel: [], err: "" }; renderAddBody();
+    ADD.est = { text: "", photo: null, photoURL: null, busy: false, res: null, sel: [], err: "", ctrl: null, t0: 0 }; renderAddBody(true);
   },
-  plateStep: el => { const id = el.dataset.id; const p = PORTIONS.find(x => x.id === id); const st = p && p.hand ? 0.5 : 1; ADD.plate.c[id] = Math.max(0, (ADD.plate.c[id] || 0) + num(el.dataset.d) * st); const sc = $("#addBody").scrollTop; renderAddBody(); $("#addBody").scrollTop = sc; },
+  plateStep: el => { const id = el.dataset.id; const p = PORTIONS.find(x => x.id === id); const st = p && p.hand ? 0.5 : 1; ADD.plate.c[id] = Math.max(0, (ADD.plate.c[id] || 0) + num(el.dataset.d) * st); renderAddBody(true); },
   plateLog: () => {
     const P = plateTotals(); if (!P.cal) return;
     const parts = PORTIONS.filter(p => ADD.plate.c[p.id]).map(p => p.name.toLowerCase());
     const name = "Plate: " + parts.slice(0, 3).join(", ") + (parts.length > 3 ? "…" : "");
-    const d = ADD.date, e = logCustom(d, ADD.meal, name, "🍽️", P.cal, P.pro, { est: true });
+    const d = ADD.date, e = logCustom(d, null, name, "🍽️", P.cal, P.pro, { est: true });
     toast(`Logged plate, about ${fmt(P.cal)} cal`, { undo: () => delEntry(d, e.id) });
-    ADD.plate = { c: {}, rest: false }; renderAddBody();
+    ADD.plate = { c: {}, rest: false }; renderAddBody(true);
   },
   scanBarcode: () => openScanner(code => scanResolve(code)),
   scanPhoto: () => { const sc = SCAN; const cb = sc ? sc.onCode : (c => scanResolve(c)); closeSheet(topSheet("scanner")); pickImage(true, f => photoBarcode(f, cb)); },
+  torch: async el => { if (!SCAN || !SCAN.track) return; SCAN.torch = !SCAN.torch; try { await SCAN.track.applyConstraints({ advanced: [{ torch: SCAN.torch }] }); el.classList.toggle("on", SCAN.torch); } catch { el.classList.add("hidden"); } },
   scanReview: () => { if (ADD && ADD.scan.pre) openScanned(ADD.scan.pre); },
   scanLabel: () => { const code = ADD && ADD.scan && ADD.scan.code; pickImage(true, file => readLabel(file, code)); },
-  scanLookup: () => { const v = ($("#scanType").value || "").replace(/\D/g, ""); if (v.length < 6) { toast("Enter the full barcode number."); return; } scanResolve(v); },
+  scanLookup: () => { const raw = ($("#scanType").value || "").replace(/\D/g, ""); if (raw.length < 6) { toast("Enter the full barcode number."); return; } scanResolve(normalizeCode(raw) || raw); },
   scanManual: () => { const code = ADD.scan.code; openFoodEditor(null, { barcode: code, ...(ADD.scan.pre || {}) }, { afterSave: f => { if (ADD) { ADD.scan = { state: "found", foodId: f.id }; ADD.expanded = f.id; ADD.qty = 1; ADD.unit = "srv"; renderAddBody(); } } }); },
 
   /* food editor */
   edEmoji: () => { ED.emojiOpen = !ED.emojiOpen; renderEd(); },
   edEmojiPick: el => { ED.f.emoji = el.dataset.e; ED.emojiOpen = false; renderEd(); },
+  edEmojiOwn: () => { const v = ($("#edEmojiIn").value || "").trim(); if (!v) return; ED.f.emoji = firstEmoji(v, ED.f.name); ED.emojiOpen = false; renderEd(); },
   edKind: el => { ED.f.kind = el.dataset.k; if (ED.f.kind === "recipe" && (!ED.f.serving || ED.f.serving === "1 cup")) ED.f.serving = "1 serving"; renderEd(); },
-  edTag: el => { const t = el.dataset.t; ED.f.tags = ED.f.tags.includes(t) ? ED.f.tags.filter(x => x !== t) : [...ED.f.tags, t]; el.classList.toggle("on"); },
-  edNewTag: () => { ED.tagInput = true; renderEd(); },
-  edTagAdd: () => {
-    const i = $("#edTagIn"); const t = i ? i.value.trim().slice(0, 30) : ""; ED.tagInput = false;
-    if (t) { if (!ED.f.tags.includes(t)) ED.f.tags.push(t); if (!settings().tags.includes(t)) putSettings({ tags: [...settings().tags, t] }); }
-    renderEd();
-  },
-  edPickOpen: () => { ED.pickOpen = !ED.pickOpen; renderEd(); if (ED.pickOpen) { const q = $("#edPickQ"); if (q && window.innerWidth >= 900) q.focus(); } },
+  edPlace: () => openPlacePicker(ED.f.place || "", n => { if (ED) { ED.f.place = n; renderEd(); } }),
+  edPickOpen: () => { ED.pickOpen = !ED.pickOpen; renderEd(); if (ED.pickOpen) { const q = $("#edPickQ"); if (q && isDesk()) q.focus(); } },
   edPickAdd: el => { const fd = getFood(el.dataset.id); if (!fd) return; ED.f.items.push({ foodId: fd.id, name: fd.name, emoji: fd.emoji, qty: 1, unit: "srv", cal: num(fd.cal), pro: num(fd.pro), serving: fd.serving }); ED.pickOpen = false; ED.pickQ = ""; renderEd(); },
   edCustom: () => { ED.custom = true; renderEd(); const n = $("#cuName"); if (n) n.focus(); },
   edCustomAdd: () => {
@@ -2677,18 +3029,19 @@ const ACT = {
   /* entry editor */
   eeUnit: el => { const f = EE.food; const u = el.dataset.u; if (!f || u === EE.unit) return; EE.qty = u === "g" ? r0(num(EE.qty) * num(f.grams)) || 100 : Math.round(num(EE.qty) / num(f.grams) * 4) / 4 || 1; EE.unit = u; eeRecalc(); renderEE(); },
   eeStep: el => { const st = EE.unit === "g" ? 10 : 0.5, mn = EE.unit === "g" ? 1 : 0.25; let q = num(EE.qty) + num(el.dataset.d) * st; if (EE.unit !== "g") q = Math.round(q * 4) / 4; EE.qty = Math.max(mn, Math.round(q * 100) / 100); const i = $("#eeQty"); if (i) i.value = EE.qty; eeRecalc(); },
-  eeMeal: el => { EE.e.meal = el.dataset.m; $$("#eeBody [data-act=eeMeal]").forEach(b => b.classList.toggle("on", b === el)); },
   eeSave: () => {
-    const e = EE.e; e.name = String(e.name || "").trim() || "Entry";
+    const e = { ...EE.e }; e.name = String(e.name || "").trim() || "Entry";
     e.cal = r0(Math.max(0, evalNum($("#eeCal").value) || 0)); e.pro = r1(Math.max(0, evalNum($("#eePro").value) || 0));
     if (EE.food) { e.qty = Math.round(num(EE.qty) * 100) / 100; e.unit = EE.unit; }
+    const tv = ($("#eeTime").value || "").split(":");
+    if (tv.length === 2) { const dt = parseKey(EE.date); dt.setHours(num(tv[0]), num(tv[1]), 0, 0); e.t = dt.getTime(); e.meal = sectionOf(e.t).meal; }
     updEntry(EE.date, e); closeSheet(topSheet("entry")); toast("Saved");
   },
   eeDup: () => {
     const t = todayKey(), e = { ...EE.e, id: uid(), t: Date.now() };
-    e.cal = r0(Math.max(0, evalNum($("#eeCal").value) || 0)); e.pro = r1(Math.max(0, evalNum($("#eePro").value) || 0));
+    e.cal = r0(Math.max(0, evalNum($("#eeCal").value) || 0)); e.pro = r1(Math.max(0, evalNum($("#eePro").value) || 0)); e.meal = sectionOf(e.t).meal;
     if (EE.food) { e.qty = num(EE.qty); e.unit = EE.unit; }
-    addEntry(t, e); closeSheet(topSheet("entry")); toast(`Logged ${e.name} again${EE && EE.date !== t ? " today" : ""}`, { undo: () => delEntry(t, e.id) });
+    addEntry(t, e); closeSheet(topSheet("entry")); toast(`Logged ${e.name} again`, { undo: () => delEntry(t, e.id) });
   },
   eeSaveLib: () => {
     const e = EE.e; const cal = r0(evalNum($("#eeCal").value) || 0), pro = r1(evalNum($("#eePro").value) || 0);
@@ -2699,9 +3052,7 @@ const ACT = {
   eeOpenFood: () => { const f = EE.food; closeSheet(topSheet("entry")); if (f) openFoodEditor(getFood(f.id) || f); },
   eeDelete: () => { const { date, e } = EE; const orig = composeDay(date).entries.find(x => x.id === e.id); delEntry(date, e.id); closeSheet(topSheet("entry")); toast(`Deleted ${e.name}`, { undo: () => { if (orig) addEntry(date, orig); } }); },
 
-  /* welcome */
-  wMode: el => { WMODE = el.dataset.v; $("#wMode").innerHTML = wModeHTML(); },
-  /* new in v2 */
+  /* today extras */
   wSave: () => {
     const i = $("#wIn"); const v = evalNum(i ? i.value : "");
     if (i && !i.value.trim()) { if (weightsMap()[S.date] != null) { putWeight(S.date, null); toast("Weight removed"); } return; }
@@ -2712,20 +3063,19 @@ const ACT = {
   dayGoals: () => openGoalSheet(S.date),
   goalSave: () => { const c = r0(evalNum($("#gsCal").value)), p = r0(evalNum($("#gsPro").value)); if (!(c > 0)) { toast("Enter a calorie goal."); return; } dayMeta(GS.date, { gCal: c, gPro: p >= 0 ? p : settings().goalPro }); closeSheet(topSheet("goals")); toast("Goal set for this day"); },
   goalReset: () => { dayMeta(GS.date, { gCal: null, gPro: null }); closeSheet(topSheet("goals")); },
-  skipMeal: el => dayMeta(S.date, { skip: { [el.dataset.meal]: true } }),
-  unskipMeal: el => dayMeta(S.date, { skip: { [el.dataset.meal]: false } }),
   planNext: () => { S.planIdx++; render(); },
   planLog: () => {
     const d = composeDay(todayKey()), plans = plansFor(d); if (!plans.length) return;
-    const p = plans[S.planIdx % plans.length], meal = mealForNow(), t = todayKey(), ids = [];
-    p.items.forEach(x => { const e = logFood(x.f, x.qty, x.unit, meal, t, { silent: true }); if (e) ids.push(e.id); });
+    const p = plans[S.planIdx % plans.length], t = todayKey(), ids = [];
+    p.items.forEach(x => { const e = logFood(x.f, x.qty, x.unit, null, t, { silent: true }); if (e) ids.push(e.id); });
     S.planIdx = 0;
-    toast(`Logged ${ids.length} item${ids.length === 1 ? "" : "s"} to ${mealName(meal)}`, { undo: () => ids.forEach(id => delEntry(t, id)) });
+    toast(`Logged ${ids.length} item${ids.length === 1 ? "" : "s"}`, { undo: () => ids.forEach(id => delEntry(t, id)) });
   },
   saveMealTpl: el => {
-    const m = el.dataset.meal, es = composeDay(S.date).entries.filter(e => (e.meal || "snack") === m);
+    const sec = SECTIONS.find(s => s.id === el.dataset.sec) || SECTIONS[0];
+    const es = composeDay(S.date).entries.filter(e => sectionOf(e.t).id === sec.id).sort((a, b) => num(a.t) - num(b.t));
     const items = es.map(e => { const fd = e.foodId ? getFood(e.foodId) : null; const q = e.qty != null && num(e.qty) > 0 ? num(e.qty) : 1; return { foodId: fd ? fd.id : null, name: e.name, emoji: e.emoji, qty: q, unit: e.unit || "srv", serving: e.srv || "serving", cal: num(e.cal) / q, pro: num(e.pro) / q }; });
-    openFoodEditor(null, { kind: "meal", name: "My usual " + mealName(m).toLowerCase().replace(/s$/, ""), emoji: es[0] ? es[0].emoji : "🍽️", serving: "1 meal", items, fav: true });
+    openFoodEditor(null, { kind: "meal", name: `My usual ${{ morning: "breakfast", afternoon: "lunch", evening: "dinner", late: "late snack" }[sec.id]}`, emoji: es[0] ? es[0].emoji : "🍽️", serving: "1 meal", items, fav: true });
   },
   setWUnit: el => { putSettings({ wUnit: el.dataset.v }); mountedSettingsRefresh(); },
   trainDay: el => { const tr = trainSettings(); const d = num(el.dataset.d); const days = (tr.days || []).includes(d) ? tr.days.filter(x => x !== d) : [...(tr.days || []), d].sort(); putSettings({ train: { ...tr, days } }); mountedSettingsRefresh(); },
@@ -2736,10 +3086,7 @@ const ACT = {
     if (g) {
       if (el) { el.disabled = true; el.textContent = "Checking"; }
       let ok = null;
-      try {
-        const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": v } });
-        ok = r.ok ? true : (r.status === 400 || r.status === 401 || r.status === 403) ? false : null;
-      } catch { ok = null; }
+      try { const r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": v } }, 12000); ok = r.ok ? true : (r.status === 400 || r.status === 401 || r.status === 403) ? false : null; } catch { ok = null; }
       if (el) { el.disabled = false; el.textContent = "Save"; }
       if (ok === false) { toast("Google didn’t accept that key. Copy it again from AI Studio using Copy key."); return; }
       if (ok === null) toast("Couldn’t check the key right now, so it’s saved. If estimates fail, paste it again.");
@@ -2761,7 +3108,7 @@ const ACT = {
     if (!email || !pass) { AUTH.msg = "Enter your email and password."; renderAuth(); return; }
     AUTH.busy = true; AUTH.msg = ""; AUTH.ok = ""; renderAuth(); $("#auEmail").value = email;
     try { if (AUTH.up) await firebase.auth().createUserWithEmailAndPassword(email, pass); else await firebase.auth().signInWithEmailAndPassword(email, pass); }
-    catch (e) { if (AUTH) { AUTH.busy = false; AUTH.msg = authMsg(e); renderAuth(); } }
+    catch (e) { if (AUTH) { AUTH.busy = false; AUTH.msg = authMsg(e); renderAuth(); const p = $("#auPass"); if (p) p.focus(); } }
   },
   authReset: async () => {
     const email = ($("#auEmail").value || "").trim();
@@ -2770,10 +3117,12 @@ const ACT = {
     catch (e) { AUTH.msg = authMsg(e); }
     renderAuth();
   },
-  authLocal: () => { LS.set(K.localChoice, true); const a = topSheet("auth"); if (a) closeSheet(a); startLocal(); },
+  authLocal: () => { LS.set(K.localChoice, true); startLocal(); hideAuthScreen(); },
+  wMode: el => { WMODE = el.dataset.v; $("#wMode").innerHTML = wModeHTML(); },
   welcomeStart: () => {
     const cal = r0(evalNum($("#wCal").value)), pro = r0(evalNum($("#wPro").value));
-    putSettings({ goalCal: cal > 0 ? cal : DEFAULTS.goalCal, goalPro: pro >= 0 ? pro : DEFAULTS.goalPro, calMode: WMODE, tags: settings().tags });
+    const g = { goalCal: cal > 0 ? cal : DEFAULTS.goalCal, goalPro: pro >= 0 ? pro : DEFAULTS.goalPro, calMode: WMODE, tol: 10 };
+    putSettings({ ...g, goalHist: [{ from: "2000-01-01", ...g }], places: [{ name: "Home", type: "home" }], placesV: 1 });
     if ($("#wStarter").checked) addStarter();
     closeSheet(topSheet("welcome"));
   },
@@ -2787,13 +3136,15 @@ function mountedSettingsRefresh() { if (S.view === "settings") { mounted = null;
 const IN = {
   trainOn: el => { putSettings({ train: { ...trainSettings(), on: el.checked } }); mountedSettingsRefresh(); },
   libSearch: el => { S.lib.q = el.value; render(); },
-  addQ: el => { ADD.q = el.value; ADD.expanded = null; renderAddBody(); $("#addBody").scrollTop = 0; },
+  cmdQ: () => { CMD.sel = 0; renderCmd(true); },
+  ppQ: el => { if (PP) { PP.q = el.value; renderPP(); } },
+  addQ: el => { ADD.q = el.value; ADD.expanded = null; renderAddBody(true); $("#addBody").scrollTop = 0; },
   lgQty: el => {
     const f = getFood(ADD.expanded); if (!f) return; const q = evalNum(el.value); ADD.qty = q > 0 ? q : 0;
-    const n = nutrFor(f, ADD.qty, ADD.unit); const live = $("#lgLive"); if (live) live.innerHTML = `${fmt(n.cal)} cal · <b>${fmtG(n.pro)}</b>`;
+    const n = f.kind === "meal" ? { cal: num(f.cal) * ADD.qty, pro: num(f.pro) * ADD.qty } : nutrFor(f, ADD.qty, ADD.unit); const live = $("#lgLive"); if (live) live.innerHTML = `${fmt(n.cal)} cal · <b>${fmtG(n.pro)}</b>`;
   },
   estText: el => { ADD.est.text = el.value; },
-  plateRest: el => { ADD.plate.rest = el.checked; const sc = $("#addBody").scrollTop; renderAddBody(); $("#addBody").scrollTop = sc; },
+  plateRest: el => { ADD.plate.rest = el.checked; renderAddBody(true); },
   edName: el => { ED.f.name = el.value; if (!ED.f.emoji) { const b = $(".ed-emoji"); if (b) b.textContent = guessEmoji(el.value); } },
   edServing: el => { ED.f.serving = el.value; },
   edGrams: el => { ED.f.grams = el.value; edLive(); },
@@ -2812,15 +3163,16 @@ const IN = {
     const w = evalNum(el.value), out = $("#pcOut"); if (!out) return;
     if (!(w > 50 && w < 700)) { out.innerHTML = `<p class="hint">Enter your weight to see a common protein range.</p>`; return; }
     const lo = r0(w * 0.7), mid = r0(w * 0.8), hi = r0(w * 1);
-    out.innerHTML = `<p class="hint">A common target for active people is 0.7 to 1 g per pound, which is ${lo} to ${hi} g a day for you.</p><div style="margin:8px 16px 0"><button class="btn small" data-act="pcUse" data-v="${mid}">Use ${mid} g (0.8 g per lb)</button></div>`;
+    out.innerHTML = `<p class="hint">A common target for active people is 0.7 to 1 g per pound, which is ${lo} to ${hi} g a day for you.</p><div class="hint-btn"><button class="btn small" data-act="pcUse" data-v="${mid}">Use ${mid} g (0.8 g per lb)</button></div>`;
   }
 };
 const CH = {
-  libSort: el => { S.lib.sort = el.value; render(); },
+  libSort: el => { S.lib.sort = el.value; S.lib.dir = 1; render(); },
+  libPlace: el => { S.lib.place = el.value; render(); },
   ingUnit: el => { const i = num(el.dataset.i); const it = ED.f.items[i]; const fd = it && getFood(it.foodId); if (!it || !fd) return; const u = el.value; if (u !== it.unit) { it.qty = u === "g" ? r0(num(it.qty) * num(fd.grams)) : Math.round(num(it.qty) / num(fd.grams) * 4) / 4 || 1; it.unit = u; } renderEd(); },
-  goalCal: el => { const v = r0(evalNum(el.value)); if (v > 0) putSettings({ goalCal: v }); else el.value = settings().goalCal; },
-  goalPro: el => { const v = r0(evalNum(el.value)); if (v >= 0) putSettings({ goalPro: v }); else el.value = settings().goalPro; },
-  setTol: el => { putSettings({ tol: num(el.value) }); mountedSettingsRefresh(); },
+  goalCal: el => { const v = r0(evalNum(el.value)); if (v > 0 && v !== num(settings().goalCal)) setGoals({ goalCal: v }); else el.value = settings().goalCal; },
+  goalPro: el => { const v = r0(evalNum(el.value)); if (v >= 0 && v !== num(settings().goalPro)) setGoals({ goalPro: v }); else el.value = settings().goalPro; },
+  setTol: el => { setGoals({ tol: num(el.value) }); mountedSettingsRefresh(); },
   trainCal: el => { const v = r0(evalNum(el.value)); if (v > 0) putSettings({ train: { ...trainSettings(), cal: v } }); },
   trainPro: el => { const v = r0(evalNum(el.value)); if (v >= 0) putSettings({ train: { ...trainSettings(), pro: v } }); }
 };
@@ -2839,28 +3191,38 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.matches && t.matches('input[type="checkbox"][data-in]')) { const fn = IN[t.dataset.in]; if (fn) fn(t, e); }
 });
+document.addEventListener("focusin", e => { if (e.target.id === "cmdQ") renderCmd(true); });
+document.addEventListener("focusout", e => { if (e.target.id === "cmdQ") setTimeout(() => { if (document.activeElement && document.activeElement.id === "cmdQ") return; renderCmd(false); }, 160); });
+document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest("#cmdDrop")) e.preventDefault(); });
 document.addEventListener("keydown", e => {
   const t = e.target;
+  if (t.id === "cmdQ") {
+    if (e.key === "ArrowDown") { e.preventDefault(); CMD.sel = Math.min(CMD.items.length - 1, CMD.sel + 1); renderCmd(true); return; }
+    if (e.key === "ArrowUp") { e.preventDefault(); CMD.sel = Math.max(0, CMD.sel - 1); renderCmd(true); return; }
+    if (e.key === "Enter") { e.preventDefault(); cmdRun(CMD.sel); return; }
+    if (e.key === "Escape") { e.preventDefault(); t.value = ""; t.blur(); renderCmd(false); return; }
+  }
   if (e.key === "Escape" && SHEETS.length) { e.preventDefault(); const top = SHEETS[SHEETS.length - 1]; if (!top.locked) closeSheet(top); return; }
   if (e.key === "Enter" && t.matches && t.matches("input")) {
     if (t.id === "addQ") { e.preventDefault(); const first = $("#addBody .li[data-act=addExpand]"); if (first && !ADD.expanded) ACT.addExpand(first); else if (ADD.expanded) { const b = $("#addBody [data-act=lgLog]"); if (b) b.click(); } t.blur(); return; }
     if (t.id === "lgQty") { e.preventDefault(); const b = $("#addBody [data-act=lgLog]"); if (b) b.click(); return; }
     if (["qName", "qCal", "qPro"].includes(t.id)) { e.preventDefault(); if (t.id === "qName") $("#qCal").focus(); else if (t.id === "qCal") $("#qPro").focus(); else ACT.quickSubmit(); return; }
-    if (t.id === "edTagIn") { e.preventDefault(); ACT.edTagAdd(); return; }
-    if (t.id === "newTag") { e.preventDefault(); ACT.tagAdd(); return; }
+    if (t.id === "edEmojiIn") { e.preventDefault(); ACT.edEmojiOwn(); return; }
     if (t.id === "scanType") { e.preventDefault(); ACT.scanLookup(); return; }
     if (t.id === "wIn") { e.preventDefault(); ACT.wSave(); return; }
     if (t.id === "auEmail") { e.preventDefault(); $("#auPass").focus(); return; }
     if (t.id === "auPass") { e.preventDefault(); ACT.authGo(); return; }
     if (t.id === "aiKeyIn") { e.preventDefault(); ACT.aiSave($("[data-act=aiSave]")); return; }
     if (t.id === "gsCal" || t.id === "gsPro") { e.preventDefault(); ACT.goalSave(); return; }
+    if (t.id === "ppQ") { e.preventDefault(); return; }
+    if (t.id === "peName") { e.preventDefault(); const b = $("[data-act=peSave]"); if (b) b.click(); return; }
     if (t.id === "edName" || (t.closest && t.closest("#edBody") && !t.closest(".ing"))) { if (t.id !== "edPickQ") { e.preventDefault(); t.blur(); } return; }
     if (t.closest && t.closest("#setBody")) { t.blur(); return; }
   }
-  if (e.key === "Enter" && t.classList && t.classList.contains("fcard")) { const fn = ACT.editFood; fn(t); return; }
+  if (e.key === "Enter" && t.matches && t.matches("[data-act][tabindex]")) { e.preventDefault(); t.click(); return; }
   if (t.matches && t.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (SHEETS.length) return;
-  if (e.key === "n" || e.key === "N" || e.key === "/") { e.preventDefault(); openAdd(); }
+  if (SHEETS.length || $("#authScreen")) return;
+  if (e.key === "n" || e.key === "N" || e.key === "/") { e.preventDefault(); const c = $("#cmdQ"); if (S.view === "today" && isDesk() && c) c.focus(); else openAdd(); }
   else if (S.view === "today" && e.key === "ArrowLeft") shiftDay(-1);
   else if (S.view === "today" && e.key === "ArrowRight") shiftDay(1);
   else if (e.key === "t" || e.key === "T") goToday();
@@ -2881,6 +3243,12 @@ $("#fileData").addEventListener("change", e => {
   };
   r.readAsText(f);
 });
+
+/* No pinch zoom, no page wobble: this is an app, not a document */
+["gesturestart", "gesturechange", "gestureend"].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener("touchmove", e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener("wheel", e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+window.matchMedia("(min-width: 900px)").addEventListener("change", () => { mounted = null; render(); });
 
 /* Keep sheets above the on-screen keyboard */
 if (window.visualViewport) {
@@ -3069,6 +3437,304 @@ h3{letter-spacing:-.02em;font-weight:700}
 .toast{background:#1E1C3D;color:#fff;border-radius:18px}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .toast{background:#34305E} }
 :root[data-theme="dark"] .toast{background:#34305E}
+</style>
+<style id="v4">
+/* =========================================================
+   CalTrack 4: layout, motion, and component refinements
+   ========================================================= */
+:root{ --pt-home:#2F9E68; --pt-dining:#6E5CF0; --pt-restaurant:#E2487E; --pt-store:#B7791F; --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.2,.9,.25,1.12) }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --pt-home:#4FD08F; --pt-dining:#A196FF; --pt-restaurant:#FF7EAA; --pt-store:#F2B84B } }
+:root[data-theme="dark"]{ --pt-home:#4FD08F; --pt-dining:#A196FF; --pt-restaurant:#FF7EAA; --pt-store:#F2B84B }
+
+/* app behavior: no zoom, no wobble, no sideways drift */
+html,body{overscroll-behavior:none;overflow-x:hidden;touch-action:pan-x pan-y}
+button,a,[data-act]{touch-action:manipulation}
+input,select,textarea{font-size:16px!important}
+.stepper input{font-size:22px!important}
+.ed-name{font-size:20px!important}
+*{-webkit-tap-highlight-color:transparent}
+::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+
+/* motion */
+.main.enter>*{animation:rise .38s var(--ease) both}
+.main.enter>*:nth-child(2){animation-delay:.03s}.main.enter>*:nth-child(3){animation-delay:.06s}.main.enter>*:nth-child(4){animation-delay:.09s}.main.enter>*:nth-child(n+5){animation-delay:.12s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.sheet-body.swap>*{animation:fadein .22s ease both}
+.entry.fresh{animation:fresh 1.4s var(--ease)}
+@keyframes fresh{0%{background:color-mix(in srgb,var(--cal) 18%,transparent);transform:scale(.98)}25%{transform:none}100%{background:transparent}}
+.logger{animation:drop .28s var(--ease)}
+@keyframes drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.toast{animation:tin .34s var(--spring)}
+.sheet{will-change:transform}
+.card,.btn,.chip,.tile,.lrow,.plus,.seg button{transition:background-color .18s,color .18s,border-color .18s,transform .14s var(--ease),box-shadow .2s}
+.btn:active,.tile:active,.chip:active{transform:scale(.97)}
+
+/* splash and sign in */
+.splash{position:fixed;inset:0;z-index:2000;background:var(--bg);display:grid;place-items:center;transition:opacity .4s ease,visibility .4s}
+.splash.out{opacity:0;visibility:hidden}
+#splashMark{width:150px;--notch:var(--bg)}
+#splashMark svg{width:100%;height:auto;display:block}
+.screen{position:fixed;inset:0;z-index:1500;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px));opacity:0;transition:opacity .4s ease;overflow-y:auto}
+.screen.in{opacity:1}.screen.out{opacity:0;pointer-events:none}
+.screen-card{width:min(400px,100%);text-align:center;transform:translateY(12px);transition:transform .5s var(--ease)}
+.screen.in .screen-card{transform:none}
+.screen-card h2{font-size:30px;margin:8px 0 6px}
+.auth-mark{width:120px;margin:0 auto 10px;--notch:var(--bg)}
+.auth-mark svg{width:100%;height:auto;display:block}
+.auth-mark.loading svg .val{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.auth-sub{color:var(--text2);margin:0 0 22px}
+.screen .group{text-align:left;background:var(--surface)}
+.auth-msg{min-height:26px;padding:8px 4px 4px;text-align:left;font-size:14px}
+.auth-msg p{margin:0}.auth-msg .bad{color:var(--bad)}.auth-msg .ok{color:var(--good)}
+.auth-links{display:flex;justify-content:space-between;gap:8px;margin-top:10px}
+.link.quiet{color:var(--text2);font-weight:500;margin-top:14px}
+.row input.full{width:100%;text-align:left}
+
+/* dock and sidebar icons: fade the whole item so strokes never double up */
+.tab{color:#fff;opacity:.5}
+.tab.on{opacity:1}
+.tab:active{opacity:.8}
+@media (min-width: 900px){
+  .side-link{color:#fff;opacity:.6}
+  .side-link:hover{opacity:.85;background:rgba(255,255,255,.06)}
+  .side-link.on{opacity:1;background:rgba(255,255,255,.12)}
+}
+
+/* toasts sit at the bottom, above the dock or the sheet edge */
+.toasts{top:auto!important;bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+.sheet-open .toasts{bottom:calc(18px + env(safe-area-inset-bottom,0px))!important}
+@media (min-width: 900px){ .toasts{bottom:28px} }
+.toast{gap:10px}
+.toast button{white-space:nowrap}
+.toast button+button{margin-left:-2px}
+
+/* nothing scrolls sideways: rows of chips wrap */
+.chips,.filters{display:flex;flex-wrap:wrap;gap:8px;overflow:visible}
+.filters{margin:2px 0 6px}
+.filters .chip{height:34px}
+
+/* today layout */
+.today-grid{display:flex;flex-direction:column;gap:14px}
+.tcol{display:contents}
+.tcol>div:empty{display:none}
+.cmd-wrap{display:none}
+.o1{order:1}.o2{order:2}.o3{order:3}.o4{order:4}.o5{order:5}.o6{order:6}.o7{order:7}
+@media (min-width: 900px){
+  .today-grid{display:grid;grid-template-columns:minmax(330px,380px) minmax(0,1fr);grid-template-rows:auto 1fr;gap:22px;align-items:start}
+  .tcol{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .tcol-a{grid-column:1;grid-row:1}
+  .tcol-b{grid-column:2;grid-row:1/span 2}
+  .tcol-c{grid-column:1;grid-row:2;align-self:start}
+  .cmd-wrap{display:block;position:relative;z-index:20}
+  .week{max-width:none}
+}
+@media (min-width: 1320px){
+  .today-grid{grid-template-columns:minmax(330px,370px) minmax(0,1fr) minmax(300px,340px);grid-template-rows:auto}
+  .tcol-c{grid-column:3;grid-row:1}
+  .tcol-b{grid-row:1}
+}
+.cmd{display:flex;align-items:center;gap:10px;height:56px;padding:0 14px 0 18px;border-radius:20px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.cmd svg{width:20px;height:20px;color:var(--text3);flex:none}
+.cmd input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--text);font-weight:500}
+.cmd input::placeholder{color:var(--text3)}
+.cmd:focus-within{border-color:color-mix(in srgb,var(--accent) 50%,transparent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 14%,transparent)}
+.cmd-drop{position:absolute;left:0;right:0;top:62px;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadowLift);padding:6px;max-height:min(460px,60vh);overflow:auto;animation:drop .2s var(--ease)}
+.cmd-it{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:8px 10px;border-radius:14px;text-align:left;color:var(--text)}
+.cmd-it .em{width:36px;height:36px;font-size:19px}
+.cmd-it .em svg{width:18px;height:18px;color:var(--accent)}
+.cmd-it.sel,.cmd-it:hover{background:var(--fill)}
+.ci-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.ci-main b{font-weight:600}
+.ci-main small{color:var(--text2);font-size:13px}
+.ci-nums{font-size:14px;color:var(--text2);white-space:nowrap}
+.cmd-it .kbd{opacity:0}.cmd-it.sel .kbd{opacity:1}
+
+/* card headers */
+.card-h,.fits-h{display:flex;flex-direction:column;gap:3px;padding:0 18px 10px}
+.card-h h3,.fits-h h3{font-size:18px}
+.card-h p,.fits-h p{margin:0;font-size:13.5px;color:var(--text2)}
+.fits{padding:16px 0 10px}
+.list.flat{border:0;border-radius:0;background:none}
+.more{display:block;width:100%;border:0;background:none;color:var(--accent);font-weight:600;font-size:14px;padding:10px 18px 6px;text-align:left}
+
+/* list rows */
+.li{align-items:flex-start;padding:11px 12px 11px 14px;gap:12px}
+.li .em{margin-top:1px}
+.li .plus{align-self:center}
+.f-main{flex:1;min-width:0}
+.f-name{font-weight:600;font-size:15.5px;line-height:1.3;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.f-sub{font-size:13px;color:var(--text2);white-space:normal;margin-top:1px}
+.f-nums{font-size:13px;color:var(--text2);margin-top:3px}
+.f-nums b{color:var(--text);font-weight:700}
+.f-nums b.pro,.lr-nums b.pro,.tile-nums b.pro,.ci-nums b.pro{color:var(--pro)}
+.li + .li::before,.logger + .li::before{left:68px}
+.em{position:relative}
+.fav-dot{position:absolute;right:-4px;top:-5px;font-style:normal;font-size:11px;width:17px;height:17px;border-radius:50%;background:#FFB800;color:#fff;display:grid;place-items:center;box-shadow:0 0 0 2px var(--cell)}
+.kind{display:inline-block;vertical-align:1px;margin-left:4px;font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:2px 7px;border-radius:999px;background:var(--fill);color:var(--text2)}
+.list-h{display:flex;align-items:baseline;gap:8px}
+.list-h span{font-weight:500;color:var(--text3);font-size:12.5px}
+.list.actions .rowbtn{display:flex;align-items:center;gap:10px}
+.list.actions .rowbtn svg{width:18px;height:18px;flex:none}
+
+/* place colors */
+.em.pt-home{background:color-mix(in srgb,var(--pt-home) 15%,transparent)}
+.em.pt-dining{background:color-mix(in srgb,var(--pt-dining) 15%,transparent)}
+.em.pt-restaurant{background:color-mix(in srgb,var(--pt-restaurant) 14%,transparent)}
+.em.pt-store{background:color-mix(in srgb,var(--pt-store) 16%,transparent)}
+.ptag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:650;padding:2px 9px 2px 7px;border-radius:999px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ptag.pt-home{color:var(--pt-home);background:color-mix(in srgb,var(--pt-home) 13%,transparent)}
+.ptag.pt-dining{color:var(--pt-dining);background:color-mix(in srgb,var(--pt-dining) 13%,transparent)}
+.ptag.pt-restaurant{color:var(--pt-restaurant);background:color-mix(in srgb,var(--pt-restaurant) 12%,transparent)}
+.ptag.pt-store{color:var(--pt-store);background:color-mix(in srgb,var(--pt-store) 14%,transparent)}
+
+/* tiles (favorites, saved meals) */
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width: 900px){ .tiles{grid-template-columns:repeat(3,minmax(0,1fr))} }
+.tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:1px solid var(--line);background:var(--cell);border-radius:20px;padding:12px 12px 11px;min-height:118px;color:var(--text);overflow:hidden}
+.tile .em{width:38px;height:38px;font-size:21px;margin-bottom:5px}
+.tile-name{font-weight:650;font-size:14.5px;line-height:1.25;overflow-wrap:anywhere}
+.tile-sub{font-size:12px;color:var(--text2)}
+.tile-nums{font-size:12.5px;color:var(--text2);margin-top:auto;padding-top:4px}
+.tile-nums b{color:var(--text)}
+.tile-ok{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--good) 92%,transparent);color:#fff;opacity:0;transform:scale(1.04);transition:opacity .2s,transform .3s var(--ease);pointer-events:none}
+.tile-ok svg{width:34px;height:34px}
+.tile.ok .tile-ok{opacity:1;transform:none}
+
+/* logger */
+.logger{gap:10px}
+.u-line{font-size:13.5px;color:var(--text2);text-align:center;margin-top:-2px}
+.presets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.presets button{height:36px;border-radius:12px;border:1.5px solid var(--fill3);background:transparent;font-weight:600;font-size:14px;color:var(--text)}
+.presets button.on{background:var(--ink);color:var(--onInk);border-color:var(--ink)}
+.stepper{gap:8px}
+.stepper button{width:52px;height:48px;background:var(--cell);border:1px solid var(--line);box-shadow:none}
+.stepper input{height:48px;background:var(--cell);border:1px solid var(--line)}
+
+/* today: log card */
+.log{padding:16px 0 8px}
+.log-h{display:flex;align-items:flex-start;gap:12px;padding:0 16px 6px 18px}
+.log-h>div{flex:1}
+.log-h h3{font-size:19px}
+.log-h p{margin:2px 0 0;color:var(--text2);font-size:13.5px}
+.icon-btn.accent{background:var(--cal);color:#fff}
+.sec{padding-top:6px}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 18px 4px;font-size:13px;font-weight:700;color:var(--text2)}
+.sec-tot{font-weight:600}.sec-tot b{color:var(--pro)}
+.entry{align-items:center}
+.e-name{white-space:normal;overflow:visible;line-height:1.3;overflow-wrap:anywhere}
+.entry + .entry::before{left:72px}
+.save-meal{padding:6px 18px 10px;font-size:13.5px}
+.log-empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 18px 22px;text-align:center;--notch:var(--surface)}
+.log-empty p{margin:0;color:var(--text2)}
+.le-mark{width:84px;opacity:.9}.le-mark svg{width:100%;height:auto;display:block}
+.repeat.inline{margin:4px 18px 8px;height:34px}
+.nudge{display:flex;align-items:center;gap:12px 14px;padding:14px 16px;flex-wrap:wrap}
+.nudge-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--calTrack);color:var(--cal);flex:none}
+.nudge-ic svg{width:20px;height:20px}
+.nudge>div:nth-child(2){flex:1;min-width:170px}
+.nudge b{font-family:var(--display);font-size:16.5px}
+.nudge p{margin:2px 0 0;color:var(--text2);font-size:13.5px}
+.plan .plan-item .f-name{font-size:15px}
+.wk,.wt{padding:16px 0 16px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+
+/* library */
+.lib-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.lib-filters .seg{flex:1 1 320px}
+.pick{display:flex;align-items:center;gap:8px;height:40px;padding:0 6px 0 14px;border-radius:999px;background:var(--fill);font-size:13px;font-weight:650;color:var(--text2);flex:1 1 150px;min-width:0}
+.pick select{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font-weight:600;height:100%;outline:none;padding-right:4px}
+@media (min-width: 900px){ .m-only{display:none!important} .lib-filters .seg{flex:0 1 420px} .pick{flex:0 1 260px} }
+.lib-group{font-family:var(--display);font-weight:700;font-size:15px;color:var(--text2);margin:20px 6px 8px}
+.lib-group:first-child{margin-top:4px}
+.lib-list{background:var(--surface)}
+.lrow{display:flex;align-items:flex-start;gap:13px;padding:13px 12px 13px 14px;position:relative;cursor:pointer}
+.lrow+.lrow::before{content:"";position:absolute;top:0;left:72px;right:0;border-top:.5px solid var(--sep)}
+.lrow:active{background:var(--fill2)}
+.em.big{width:46px;height:46px;font-size:25px;border-radius:15px}
+.lr-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.lr-name{font-weight:650;font-size:16px;line-height:1.28;overflow-wrap:anywhere}
+.lr-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px;color:var(--text2)}
+.lr-nums{display:flex;gap:14px;font-size:13.5px;color:var(--text2)}
+.lr-nums b{font-size:16px;color:var(--text);font-family:var(--display);font-weight:700}
+.lr-act{display:flex;flex-direction:column;align-items:center;gap:4px}
+.star{width:34px;height:34px}
+.ltable{overflow:hidden;padding:0}
+.ltable table{width:100%;border-collapse:separate;border-spacing:0;font-size:14.5px}
+.ltable thead th{position:sticky;top:0;background:var(--surface);text-align:left;font-size:12.5px;font-weight:700;color:var(--text2);padding:14px 12px;border-bottom:1px solid var(--sep);white-space:nowrap;user-select:none}
+.ltable th.sortable{cursor:pointer}
+.ltable th.sortable:hover,.ltable th.sorted{color:var(--text)}
+.ltable .arr{margin-left:4px;color:var(--accent)}
+.ltable td{padding:10px 12px;border-bottom:1px solid var(--sep);vertical-align:middle}
+.ltable tbody tr{cursor:pointer;transition:background-color .15s}
+.ltable tbody tr:hover{background:var(--fill2)}
+.ltable tbody tr:last-child td{border-bottom:0}
+.ltable .c-name{display:flex;align-items:center;gap:12px;min-width:240px}
+.ltable td.c-name{border-bottom:0;box-shadow:inset 0 -1px 0 var(--sep)}
+.ltable .tn{font-weight:600;line-height:1.3}
+.ltable .em{width:36px;height:36px;font-size:19px;border-radius:12px}
+.ltable .r{text-align:right;white-space:nowrap}.ltable .c{text-align:center;width:48px}
+.ltable td b{font-family:var(--display);font-size:15.5px}
+.muted{color:var(--text2)}
+.ellip{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* editor */
+.emoji-pick{background:var(--cell);border:1px solid var(--line);border-radius:20px;padding:10px 10px 12px;margin-bottom:14px;max-height:340px;overflow-y:auto;animation:drop .22s var(--ease)}
+.ep-h{font-size:12.5px;font-weight:700;color:var(--text2);margin:6px 6px 4px}
+.emoji-pick .emoji-grid{background:none;padding:0;margin:0 0 4px;border:0}
+.emoji-grid button.on{background:var(--fill);box-shadow:inset 0 0 0 2px var(--accent)}
+.ep-own{display:flex;gap:8px;margin-top:10px}
+.ep-own input{flex:1;min-width:0;height:40px;border:0;border-radius:12px;background:var(--fill);padding:0 12px;color:var(--text);outline:none}
+.rowbtn.plain{color:var(--text);display:flex;align-items:center;gap:10px;font-weight:500}
+.rowbtn.plain .lbl{flex:1}
+.rowbtn.danger{color:var(--bad)}
+.chev{display:grid;color:var(--text3)}.chev svg{width:16px;height:16px}
+.tick{display:grid;color:var(--accent)}.tick svg{width:18px;height:18px}
+.rowbtn.sel{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.type-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tp{display:flex;align-items:center;gap:10px;height:50px;padding:0 14px;border-radius:16px;border:1.5px solid var(--fill3);background:var(--cell);font-weight:600;color:var(--text);text-align:left}
+.tp span{font-size:20px}
+.tp.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+
+/* settings */
+.row.col{display:block;padding:12px 14px}
+.row.col .lbl{display:block;margin-bottom:10px}
+.row.text{display:block;padding:12px 16px;font-size:15px;line-height:1.45}
+.seg.grow{flex:1}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.days button{height:40px;border-radius:12px;border:1.5px solid var(--fill3);background:transparent;font-weight:700;color:var(--text)}
+.days button.on{background:var(--ink);color:var(--onInk);border-color:var(--ink)}
+.pl-type{font-size:12.5px;font-weight:700;color:var(--text2);padding:12px 16px 4px}
+.places .rowbtn.plain{padding-left:16px}
+.hint.center{text-align:center}
+.hint-btn{margin:8px 16px 0}
+
+/* scanner */
+.cam-line{position:absolute;left:8%;right:8%;top:50%;height:2px;border-radius:2px;background:var(--cal);box-shadow:0 0 12px var(--cal);animation:scanline 1.8s ease-in-out infinite}
+@keyframes scanline{0%,100%{transform:translateY(-38px);opacity:.4}50%{transform:translateY(38px);opacity:1}}
+.cam-box{transition:border-color .2s,box-shadow .2s}
+.cam.hit .cam-box{border-color:var(--good);box-shadow:0 0 0 999px rgba(0,0,0,.5),0 0 0 4px color-mix(in srgb,var(--good) 40%,transparent)}
+.cam.hit .cam-line{display:none}
+.cam-torch{position:absolute;top:12px;right:12px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;display:grid;place-items:center}
+.cam-torch svg{width:20px;height:20px}
+.cam-torch.on{background:#FFD54A;color:#1A1838}
+
+/* fixes */
+.screen.out{transition:opacity .34s ease .08s}
+.screen.out .screen-card{opacity:0;transform:translateY(-10px);transition:opacity .18s ease,transform .3s var(--ease)}
+.rowbtn svg{width:18px;height:18px;flex:none}
+.rowbtn{display:flex;align-items:center;gap:10px}
+@media (max-width: 899px){ .sheet-open .toasts{bottom:auto!important;top:calc(env(safe-area-inset-top,0px) + 6px)!important} }
+@media (min-width: 900px){
+  .sidebar{width:232px}
+  .main{padding:30px 32px 56px}
+  .cmd-drop{right:auto;width:max(100%,540px)}
+}
+
+@media (min-width: 1320px){ .today-grid{grid-template-columns:minmax(310px,350px) minmax(0,1fr) minmax(280px,320px)} }
+/* small screens */
+@media (max-width: 380px){ .top h1{font-size:36px} .tiles{grid-template-columns:minmax(0,1fr)} }
 </style>
 </body>
 </html>
