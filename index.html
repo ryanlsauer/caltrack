@@ -2730,10 +2730,20 @@ const ACT = {
   setWUnit: el => { putSettings({ wUnit: el.dataset.v }); mountedSettingsRefresh(); },
   trainDay: el => { const tr = trainSettings(); const d = num(el.dataset.d); const days = (tr.days || []).includes(d) ? tr.days.filter(x => x !== d) : [...(tr.days || []), d].sort(); putSettings({ train: { ...tr, days } }); mountedSettingsRefresh(); },
   aiProv: el => { LS.set(K.aiProv, el.dataset.v); refreshAI(); pushKeys({ prov: el.dataset.v }); mountedSettingsRefresh(); },
-  aiSave: () => {
-    const v = ($("#aiKeyIn").value || "").trim(), g = aiProv() === "gemini";
-    if (g && !/^AIza[\w-]{20,}$/.test(v)) { toast("That doesn’t look like a Gemini key. It starts with AIza."); return; }
-    if (!g && !/^sk-/.test(v)) { toast("That doesn’t look like an Anthropic key. It starts with sk-."); return; }
+  aiSave: async el => {
+    const inp = $("#aiKeyIn"), v = (inp && inp.value || "").replace(/\s+/g, ""), g = aiProv() === "gemini";
+    if (v.length < 20 || /[^\w.\-]/.test(v)) { toast(g ? "That doesn’t look like a whole Gemini key. In AI Studio, open the key and use Copy key." : "That doesn’t look like a whole Anthropic key."); return; }
+    if (g) {
+      if (el) { el.disabled = true; el.textContent = "Checking"; }
+      let ok = null;
+      try {
+        const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": v } });
+        ok = r.ok ? true : (r.status === 400 || r.status === 401 || r.status === 403) ? false : null;
+      } catch { ok = null; }
+      if (el) { el.disabled = false; el.textContent = "Save"; }
+      if (ok === false) { toast("Google didn’t accept that key. Copy it again from AI Studio using Copy key."); return; }
+      if (ok === null) toast("Couldn’t check the key right now, so it’s saved. If estimates fail, paste it again.");
+    } else if (!/^sk-/.test(v)) { toast("That doesn’t look like an Anthropic key. It starts with sk-."); return; }
     LS.set(g ? K.gemKey : K.aiKey, v); refreshAI(); pushKeys(g ? { gemKey: v, prov: "gemini" } : { claudeKey: v, prov: "claude" });
     toast("AI estimates are on."); mountedSettingsRefresh();
   },
@@ -2842,7 +2852,7 @@ document.addEventListener("keydown", e => {
     if (t.id === "wIn") { e.preventDefault(); ACT.wSave(); return; }
     if (t.id === "auEmail") { e.preventDefault(); $("#auPass").focus(); return; }
     if (t.id === "auPass") { e.preventDefault(); ACT.authGo(); return; }
-    if (t.id === "aiKeyIn") { e.preventDefault(); ACT.aiSave(); return; }
+    if (t.id === "aiKeyIn") { e.preventDefault(); ACT.aiSave($("[data-act=aiSave]")); return; }
     if (t.id === "gsCal" || t.id === "gsPro") { e.preventDefault(); ACT.goalSave(); return; }
     if (t.id === "edName" || (t.closest && t.closest("#edBody") && !t.closest(".ing"))) { if (t.id !== "edPickQ") { e.preventDefault(); t.blur(); } return; }
     if (t.closest && t.closest("#setBody")) { t.blur(); return; }
