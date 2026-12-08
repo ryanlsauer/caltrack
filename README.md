@@ -1,4 +1,4 @@
-# CalTrack 2.0 setup
+# CalTrack 3.0 setup
 
 CalTrack is a static web app. You host it free on GitHub Pages and sync it with a free Firebase project that only you control. Setup takes about 15 minutes, once.
 
@@ -8,6 +8,7 @@ The folder contains:
 - `firebase-config.js` holds your Firebase settings. This is the only file you edit.
 - `manifest.webmanifest`, `sw.js`, and `icons/` make it installable on your home screen and usable offline.
 - `firestore.rules` holds the security rules you paste into Firebase.
+- `.github/secret_scanning.yml` tells GitHub that the Firebase config is meant to be public, so it stops flagging it.
 
 ## 1. Create your Firebase project (sync)
 
@@ -41,14 +42,25 @@ Use the same email and password everywhere, and your log syncs between devices.
 
 To change the app, upload a new `index.html` to the repository, replacing the old one. The app always checks for a newer version when it opens online, so updates appear the next time you open it.
 
-## Optional: AI estimates
+## About GitHub's "secret detected" email
 
-Describe-it and photo estimates and nutrition-label reading use your own Anthropic API key.
+GitHub flags `firebase-config.js` because it contains a Google API key. For Firebase web apps, this key is designed to be public. It only identifies your project, and your Firestore rules decide who can read data. You don't need to rotate it. To close the alert and lock the key down:
 
-1. Create a key at https://console.anthropic.com.
-2. In CalTrack, go to **Settings > AI estimates** and paste the key.
+1. In Google Cloud Console (https://console.cloud.google.com), pick the `caltrack-2026e` project. Open **APIs & Services > Credentials** and click the key named **Browser key (auto created by Firebase)**.
+2. Under **Application restrictions**, choose **Websites** and add `https://ryanlsauer.github.io/*`. Save. Now the key only works from your site.
+3. In GitHub, open the alert under **Security > Secret scanning**, click **Close as**, and choose **Won't fix** or **False positive**.
+4. Upload the `.github` folder from this zip, so GitHub skips this file in the future.
 
-The key is stored only in that browser, so add it on each device. Each estimate costs roughly a cent, billed to your Anthropic account. The model is set by `AI_MODEL` near the top of `index.html`.
+## Optional: AI estimates (free with Gemini)
+
+Describe-it and photo estimates and nutrition-label reading work with a free Google Gemini key.
+
+1. Go to https://aistudio.google.com, sign in, click **Get API key**, then **Create API key**.
+2. In CalTrack, go to **Settings > AI estimates**, keep **Gemini, free** selected, and paste the key.
+
+When you're signed in, the key syncs privately to your other devices. The free tier has a daily request limit that resets at midnight Pacific time, which is plenty for logging meals. Google may use free-tier requests to improve its products, so it's best for food descriptions and photos. To restrict the key, open it in Google Cloud Console and add the same website restriction as above.
+
+You can also switch the provider to **Claude** and paste an Anthropic API key instead (about a cent per estimate). Model names are near the top of `index.html` in `GEMINI_MODELS` and `AI_MODEL`.
 
 ## Notes
 
