@@ -432,7 +432,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "4.2";
+const APP_VERSION = "4.3";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -610,21 +610,18 @@ function ringSVG(size, calF, proF, o = {}) {
   };
   let under = "", over = "";
   if (o.detail) {
-    const mid = i1 + sw / 2 + gap / 2, edgeO = 0.75, edgeI = i2 + sw / 2 + 1.2;
-    under += `<path class="tline edge" d="${stadiumPath(edgeO, edgeO, W - 2 * edgeO, H - 2 * edgeO)}"/>`;
-    under += `<path class="tline edge" d="${stadiumPath(edgeI, edgeI, W - 2 * edgeI, H - 2 * edgeI)}"/>`;
-    under += `<path class="infield" d="${stadiumPath(edgeI + 1, edgeI + 1, W - 2 * (edgeI + 1), H - 2 * (edgeI + 1))}"/>`;
-    over += `<path class="tline lane" d="${stadiumPath(mid, mid, W - 2 * mid, H - 2 * mid)}"/>`;
-    const lx = W / 2 - 26;
-    under += `<text class="lane-lbl" x="${lx}" y="${i1 + 3}" text-anchor="end">cal</text><text class="lane-lbl" x="${lx}" y="${i2 + 3}" text-anchor="end">protein</text>`;
-    const sq = 3.6, top = 0, bottom = i2 + sw / 2, x0 = W / 2 - sq;
-    let ch = "";
-    for (let r = 0; r * sq < bottom - top; r++) for (let c = 0; c < 2; c++) {
-      const y = top + r * sq, hh = Math.min(sq, bottom - y);
-      if (hh > 0.2) ch += `<rect x="${x0 + c * sq}" y="${y}" width="${sq}" height="${hh}" class="${(r + c) % 2 ? "chk-d" : "chk-l"}"/>`;
-    }
-    over += `<g class="checker">${ch}</g>`;
-    over += `<g class="head c" opacity="0"><circle r="${sw * 0.62}" class="halo"/><circle r="${sw * 0.32}" class="core"/></g><g class="head p" opacity="0"><circle r="${sw * 0.62}" class="halo"/><circle r="${sw * 0.32}" class="core"/></g>`;
+    const mid = i1 + sw / 2 + gap / 2, edgeO = 0.6, edgeI = i2 + sw / 2 + 0.6;
+    under += `<path class="infield" d="${stadiumPath(edgeI, edgeI, W - 2 * edgeI, H - 2 * edgeI)}"/>`;
+    const fx = edgeI + (H - 2 * edgeI) / 2, fw = W - 2 * fx;
+    under += `<path class="field" d="M${fx} ${edgeI + 7}H${fx + fw}M${fx} ${H - edgeI - 7}H${fx + fw}"/>`;
+    over += `<path class="tline" d="${stadiumPath(edgeO, edgeO, W - 2 * edgeO, H - 2 * edgeO)}"/>`;
+    over += `<path class="tline" d="${stadiumPath(mid, mid, W - 2 * mid, H - 2 * mid)}"/>`;
+    over += `<path class="tline" d="${stadiumPath(edgeI, edgeI, W - 2 * edgeI, H - 2 * edgeI)}"/>`;
+    over += `<line class="tstart" x1="${W / 2}" y1="${edgeO}" x2="${W / 2}" y2="${edgeI}"/>`;
+    const nx = W / 2 - sw * 0.55;
+    over += `<text class="lane-no" x="${nx}" y="${i1 + sw * 0.18}" text-anchor="middle" dominant-baseline="middle">1</text><text class="lane-no" x="${nx}" y="${i2 + sw * 0.18}" text-anchor="middle" dominant-baseline="middle">2</text>`;
+    const tick = (y, h) => `<line class="ttick" x1="${W / 2 + sw * 1.1}" y1="${y - h}" x2="${W / 2 + sw * 1.1}" y2="${y + h}"/>`;
+    over += tick(i1, sw * 0.22) + tick(i2, sw * 0.22);
   }
   const line = o.line && !o.detail ? `<line class="startline" x1="${W / 2}" y1="0" x2="${W / 2}" y2="${i2 + sw / 2 + 0.5}" stroke-width="${Math.max(1.5, sw * 0.16)}"/>` : "";
   return `<svg class="ring track${o.anim ? " anim" : ""}${o.detail ? " detail" : ""}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${under}
@@ -4374,6 +4371,30 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .haul-type{display:flex;gap:8px;margin:12px 0}
 .haul-type input{flex:1;min-width:0;height:44px;border:0;border-radius:14px;background:var(--fill);padding:0 14px;color:var(--text);outline:none}
 .cam.hit .cam-box{transition:none}
+</style>
+<style id="v43">
+/* =========================================================
+   CalTrack 4.3: a quiet, vintage running track
+   Painted lane lines, numbered lanes, a plain start line. No race flags, no runners.
+   ========================================================= */
+.track.detail .val,.track.detail .ovr{stroke-linecap:butt;filter:none!important}
+.track.detail .trk.c{stroke:rgba(255,122,51,.13)} .track.detail .trk.p{stroke:rgba(63,208,234,.12)}
+.track.detail .val.c{stroke:var(--heroCal)} .track.detail .val.p{stroke:var(--heroPro)}
+.track.detail .ovr.c{stroke:#FFAA70} .track.detail .ovr.p{stroke:#9DEBF8}
+.track.detail .tline{fill:none;stroke:rgba(255,255,255,.55);stroke-width:1}
+.track.detail .tstart{stroke:#fff;stroke-width:2.2}
+.track.detail .ttick{stroke:rgba(255,255,255,.55);stroke-width:1}
+.track.detail .lane-no{font:700 11px/1 var(--display);font-variation-settings:"wdth" 75;fill:rgba(255,255,255,.78)}
+.track.detail .infield{fill:rgba(255,255,255,.02);stroke:none}
+.track.detail .field{fill:none;stroke:rgba(255,255,255,.07);stroke-width:1}
+.track.detail .head,.track.detail .checker,.track.detail .lane-lbl{display:none}
+#splashMark .tline,.welcome .tline{stroke:color-mix(in srgb,var(--text) 40%,transparent)}
+#splashMark .tstart,.welcome .tstart{stroke:var(--text)}
+#splashMark .ttick,.welcome .ttick{stroke:color-mix(in srgb,var(--text) 40%,transparent)}
+#splashMark .lane-no,.welcome .lane-no{fill:color-mix(in srgb,var(--text) 70%,transparent)}
+#splashMark .field,.welcome .field{stroke:color-mix(in srgb,var(--text) 8%,transparent)}
+.hero-center .hero-big{text-shadow:none}
+.lane-bar{background-image:repeating-linear-gradient(90deg,transparent 0 11px,rgba(255,255,255,.14) 11px 12px)}
 </style>
 </body>
 </html>
