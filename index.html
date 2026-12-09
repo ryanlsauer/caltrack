@@ -432,7 +432,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "4.5";
+const APP_VERSION = "4.6";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -589,6 +589,7 @@ const IC = {
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 016.5 6h1.7l1.4-2h4.8l1.4 2h1.7A2.5 2.5 0 0120 8.5v8A2.5 2.5 0 0117.5 19h-11A2.5 2.5 0 014 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM18.5 15l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>',
   cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 001.6 1.3h8.4a1.6 1.6 0 001.6-1.2L21 7.5H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2.5L4.8 13.4h6.1l-1.2 8.1 8.5-11h-6.2z"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 013 0V11M11 10V4.5a1.5 1.5 0 013 0V11M14 10.5V6a1.5 1.5 0 013 0v7.5c0 4-2.6 7-6.3 7-2.4 0-3.9-1.2-5.2-3.2L4 14.2a1.6 1.6 0 012.6-1.8L8 14"/></svg>'
@@ -1604,21 +1605,21 @@ function planHTML(d) {
   else sub = "Try foods here before you eat them. Nothing is logged until you say so.";
   let body = "";
   if (plan.length) {
-    body += `<div class="plan-list">${plan.map(x => `<div class="plan-item"><span class="em">${esc(x.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.name)}</div><div class="f-sub">${esc(qtyText({ serving: x.srv, pcOne: x.pcOne, pcMany: x.pcMany, wu: x.wu }, x.qty, x.unit))} · ${fmt(x.cal)} cal · <b class="pro">${fmtG(x.pro)}</b></div></div><button class="btn small" data-act="planAte" data-id="${esc(x.id)}">Ate it</button><button class="icon-btn plain" data-act="planDrop" data-id="${esc(x.id)}" aria-label="Remove from plan">${IC.close}</button></div>`).join("")}</div>
-      <div class="plan-sum num"><span>Planned <b>${fmt(pt.cal)} cal · <b class="pro">${fmtG(pt.pro)}</b></b></span><span>Day total <b>${fmt(tc)} cal · <b class="pro">${fmtG(tp)}</b></b></span></div>`;
+    body += `<div class="plan-list">${plan.map(x => `<div class="plan-item"><span class="em">${esc(x.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.name)}</div><div class="f-sub">${esc(qtyText({ serving: x.srv, pcOne: x.pcOne, pcMany: x.pcMany, wu: x.wu }, x.qty, x.unit))} · ${fmt(x.cal)} cal · <b class="pro">${fmtG(x.pro)}</b></div></div><div class="pi-act"><button class="icon-btn ok" data-act="planAte" data-id="${esc(x.id)}" aria-label="I ate ${esc(x.name)}" title="I ate it">${IC.check}</button><button class="icon-btn plain" data-act="planDrop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)} from plan" title="Remove">${IC.close}</button></div></div>`).join("")}</div>
+      <div class="plan-sum num"><div><span>Planned</span><b>${fmt(pt.cal)} cal · <b class="pro">${fmtG(pt.pro)}</b></b></div><div><span>Day with plan</span><b>${fmt(tc)} cal · <b class="pro">${fmtG(tp)}</b></b></div></div>`;
   }
   const showIdea = !(R <= 60 && P <= 4) && !(plan.length && closesC && closesP) && foodsList().filter(f => f.kind !== "meal").length >= 3 && (evening || R <= 1300 || h >= 15 || plan.length);
   if (showIdea) {
     const ideas = plansFor({ ...d, cal: tc, pro: tp });
     if (ideas.length) {
       const p = ideas[S.planIdx % ideas.length], ic = p.items.reduce((a, x) => a + x.cal, 0), ip = p.items.reduce((a, x) => a + x.pro, 0);
-      body += `<div class="idea"><div class="idea-h">${plan.length ? "To close the gap" : "Idea to close your lanes"}</div>
-        <div class="idea-items">${p.items.map(x => `<span class="idea-chip"><span>${esc(x.f.emoji || "🍽️")}</span>${esc(x.f.name)}${x.qty !== 1 || x.unit !== "srv" ? ` <small>${esc(qtyText(x.f, x.qty, x.unit))}</small>` : ""}</span>`).join("")}</div>
-        <div class="idea-foot"><span class="num">+${fmt(ic)} cal · <b class="pro">${fmtG(ip)}</b></span><button class="btn small" data-act="planIdeaAdd">Add to plan</button>${ideas.length > 1 ? `<button class="link" data-act="planNext">Another idea</button>` : ""}</div></div>`;
+      body += `<div class="idea"><div class="idea-h"><span>${plan.length ? "To close the gap" : "An idea to close your lanes"}</span>${ideas.length > 1 ? `<button class="link" data-act="planNext">Another idea</button>` : ""}</div>
+        <div class="idea-list">${p.items.map(x => `<div class="idea-row"><span class="em">${esc(x.f.emoji || "🍽️")}</span><span class="ir-name">${esc(x.f.name)}<small>${esc(qtyText(x.f, x.qty, x.unit))}</small></span><span class="ir-num num">${fmt(x.cal)}<small>${fmtG(x.pro)}</small></span></div>`).join("")}</div>
+        <button class="btn small block idea-add" data-act="planIdeaAdd">Add to plan <span class="num muted">+${fmt(ic)} cal · ${fmtG(ip)}</span></button></div>`;
     }
   }
   return `<section class="card planner${evening ? " recap" : ""}"><div class="card-h"><h3>${h3}</h3><p>${esc(sub)}</p></div>${body}
-    <div class="plan-btns"><button class="btn small" data-act="openPlan">${IC.plus}Add food to plan</button>${plan.length ? `<button class="btn small primary" data-act="planLogAll">I ate all of it</button><button class="link" data-act="planClear">Clear</button>` : ""}</div></section>`;
+    <div class="plan-btns"><button class="btn small ${plan.length ? "" : "block"}" data-act="openPlan">${IC.plus}Add food to plan</button>${plan.length ? `<button class="btn small primary" data-act="planLogAll">I ate it all</button>` : ""}</div>${plan.length ? `<button class="link plan-clear" data-act="planClear">Clear plan</button>` : ""}</section>`;
 }
 function fridgeList() { return foodsList().filter(f => { const b = batchOf(f); return b && num(b.left) >= 0.25; }).sort((a, b) => String(a.batch.made).localeCompare(String(b.batch.made))); }
 function ageDays(k) { return k ? Math.round((parseKey(todayKey()) - parseKey(k)) / 864e5) : 0; }
@@ -1627,13 +1628,24 @@ function ageClass(k) { const a = ageDays(k); return a >= 5 ? "old" : a >= 4 ? "s
 function portionDots(b) { const tot = Math.min(12, Math.round(num(b.total))), left = num(b.left); let h = ""; for (let i = 0; i < tot; i++) h += `<i class="${i < Math.floor(left) ? "on" : i < left ? "half" : ""}"></i>`; return `<span class="dots" aria-hidden="true">${h}</span>`; }
 function fridgeHTML(d) {
   const list = fridgeList(); if (!list.length) return "";
-  return `<section class="card fridge"><div class="card-h"><h3>In your fridge</h3><p>Leftovers you’ve cooked, oldest first.</p></div>
+  return `<section class="card fridge"><div class="card-h"><h3>In your fridge</h3><p>Oldest first. Tap ⋯ to throw some out or restock.</p></div>
     ${list.map(f => { const b = f.batch, ac = ageClass(b.made); return `<div class="fr-row ${ac}">
       <button class="fr-main" data-act="openBatch" data-id="${esc(f.id)}"><span class="em">${esc(f.emoji || "🍲")}</span><span class="fr-txt"><b>${esc(f.name)}</b><small>${fmtQty(b.left)} of ${fmtQty(b.total)} portions left · <span class="age">${madeText(b.made)}${ac === "old" ? ", check it first" : ac === "soon" ? ", eat soon" : ""}</span></small>${portionDots(b)}</span></button>
-      <button class="btn small primary" data-act="eatPortion" data-id="${esc(f.id)}">Eat 1</button></div>`; }).join("")}
+      <div class="fr-btns"><button class="btn small primary" data-act="eatPortion" data-id="${esc(f.id)}">Eat 1</button><button class="icon-btn" data-act="openBatch" data-id="${esc(f.id)}" aria-label="Manage ${esc(f.name)}">${IC.dots}</button></div></div>`; }).join("")}
   </section>`;
 }
 let BT = null;
+function openCooked(id) {
+  const f = getFood(id); if (!f) return; const n = num(f.yields) || 1;
+  const o = (act, em, t, s) => `<button class="opt" data-act="${act}" data-id="${esc(f.id)}"><span class="opt-ic em">${em}</span><span class="opt-t"><b>${t}</b><small>${s}</small></span><span class="chev">${IC.chevR}</span></button>`;
+  openSheet({ id: "cooked", cls: "small", html: `<div class="sheet-top"><div class="navbar"><span></span><h2>Did you just make it?</h2><span></span></div></div>
+    <div class="sheet-body"><p class="hint center" style="margin:0 8px 14px">${esc(f.name)} is saved. It makes ${fmtQty(n)} portion${n === 1 ? "" : "s"} of ${fmt(f.cal)} cal and ${fmtG(f.pro)} protein each.</p>
+    <div class="opts">
+      ${o("cookFridge", "🧊", `Yes, put ${fmtQty(n)} portions in my fridge`, "Eat them over the next few days. Each one you log counts down.")}
+      ${n > 1 ? o("cookEat", "🍽️", "Yes, and I’m eating one now", `Logs a portion and puts the other ${fmtQty(n - 1)} in your fridge.`) : ""}
+      ${o("cookNo", "📖", "No, just save the recipe", "Cook it whenever. Tap “I cooked this” on the recipe to stock your fridge.")}
+    </div></div>` });
+}
 function openBatch(id) {
   const f = getFood(id); if (!f) return;
   BT = { id };
@@ -1648,13 +1660,17 @@ function renderBatch() {
   }
   const ac = ageClass(b.made);
   setHTML(el, `<div class="bt-hero"><span class="em big">${esc(f.emoji || "🍲")}</span><h2>${esc(f.name)}</h2><p class="muted">${fmt(f.cal)} cal · ${fmtG(f.pro)} protein per portion</p></div>
-    <div class="bt-count"><button class="round" data-act="btAdj" data-d="-1" aria-label="One fewer">−</button><div><b class="num">${fmtQty(b.left)}</b><span>of ${fmtQty(b.total)} portions left</span></div><button class="round" data-act="btAdj" data-d="1" aria-label="One more">+</button></div>
+    <div class="bt-count"><div><b class="num">${fmtQty(b.left)}</b><span>of ${fmtQty(b.total)} portions left</span></div></div>
     <div class="bt-dots">${portionDots(b)}</div>
     <p class="hint center ${ac}">${madeText(b.made)}.${ac === "old" ? " Cooked leftovers are usually best within 3 to 4 days, so check it before eating." : ac === "soon" ? " Best eaten in the next day or so." : ""}</p>
     <button class="btn primary block" data-act="eatPortion" data-id="${esc(f.id)}">Eat a portion now</button>
-    <div class="btn-row two" style="margin-top:10px"><button class="btn" data-act="cookAgain" data-id="${esc(f.id)}">Cooked a new batch</button><button class="btn" data-act="editFood" data-id="${esc(f.id)}">Edit recipe</button></div>
-    <button class="btn danger block" style="margin-top:10px" data-act="tossBatch" data-id="${esc(f.id)}">Toss the rest</button>
-    <p class="hint">Use − and + if you gave some away or portioned it differently. Eating a portion also counts it down automatically.</p>`);
+    <div class="opts" style="margin-top:14px">
+      <button class="opt" data-act="btAdj" data-d="-1"><span class="opt-ic em">🗑️</span><span class="opt-t"><b>Throw out one portion</b><small>Dropped it, gave it away, or it went bad. Nothing is logged.</small></span></button>
+      <button class="opt" data-act="tossBatch" data-id="${esc(f.id)}"><span class="opt-ic em">🚮</span><span class="opt-t"><b>Throw out the rest</b><small>Clears it from your fridge. The recipe stays in your library.</small></span></button>
+      <button class="opt" data-act="btAdj" data-d="1"><span class="opt-ic em">➕</span><span class="opt-t"><b>Add a portion</b><small>If you split it into more portions than planned.</small></span></button>
+      <button class="opt" data-act="cookAgain" data-id="${esc(f.id)}"><span class="opt-ic em">🍳</span><span class="opt-t"><b>I cooked a new batch</b><small>Restocks ${fmtQty(num(f.yields) || 1)} fresh portions.</small></span></button>
+      <button class="opt" data-act="editFood" data-id="${esc(f.id)}"><span class="opt-ic em">✏️</span><span class="opt-t"><b>Edit the recipe</b><small>Ingredients and portions.</small></span></button>
+    </div>`);
 }
 function planToLog(it, date, silent, i = 0) {
   const f = it.foodId ? getFood(it.foodId) : null;
@@ -1749,9 +1765,13 @@ function foodChip(x) {
   const p = placeOf(x.f);
   return `<button class="tile" data-act="quickLog" data-id="${esc(x.f.id)}" data-qty="${x.qty}" data-unit="${x.unit}"><span class="em${p ? " pt-" + p.type : ""}">${esc(x.f.emoji || "🍽️")}</span><span class="tile-name">${esc(x.f.name)}</span><span class="tile-sub">${esc(qtyText(x.f, x.qty, x.unit))}</span><span class="tile-nums num"><b>${fmt(x.cal)}</b> cal · <b class="pro">${fmtG(x.pro)}</b></span><span class="tile-ok">${IC.check}</span></button>`;
 }
+function mealContents(f) {
+  const its = (f.items || []).map(it => { const fd = it.foodId ? getFood(it.foodId) : null; return (fd ? fd.name : it.name) || ""; }).filter(Boolean);
+  return its.length ? its.join(", ") : "No items yet";
+}
 function rowHTML(f, opts = {}) {
   const q = opts.qty != null ? { qty: opts.qty, unit: opts.unit } : defaultQty(f), n = nutrFor(f, q.qty, q.unit), p = placeOf(f);
-  const sub = [qtyText(f, q.qty, q.unit), p ? p.name : ""].filter(Boolean).join(" · ");
+  const sub = f.kind === "meal" ? mealContents(f) : [qtyText(f, q.qty, q.unit), p ? p.name : ""].filter(Boolean).join(" · ");
   return `<div class="li${opts.open ? " open" : ""}" ${opts.act ? `data-act="${opts.act}"` : ""} data-id="${esc(f.id)}">
     <span class="em${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}${f.fav ? '<i class="fav-dot" aria-label="Favorite">★</i>' : ""}</span>
     <div class="f-main"><div class="f-name">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</div><div class="f-sub">${esc(sub)}</div><div class="f-nums num"><b>${fmt(n.cal)}</b> cal · <b class="pro">${fmtG(n.pro)}</b> protein</div></div>
@@ -1862,7 +1882,7 @@ function libRows(list) {
       <span class="em big${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}</span>
       <div class="lr-main">
         <div class="lr-name">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</div>
-        <div class="lr-meta">${batchOf(f) && num(f.batch.left) >= 0.25 ? `<span class="ptag left">🍲 ${fmtQty(f.batch.left)} left</span>` : ""}${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : ""}<span>${esc(f.serving || "1 serving")}</span></div>
+        <div class="lr-meta">${batchOf(f) && num(f.batch.left) >= 0.25 ? `<span class="ptag left">🧊 ${fmtQty(f.batch.left)} in fridge</span>` : ""}${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : ""}<span>${esc(f.kind === "meal" ? mealContents(f) : f.serving || "1 serving")}</span></div>
         <div class="lr-nums num"><span><b>${fmt(f.cal)}</b> cal</span><span><b class="pro">${fmtG(f.pro)}</b> protein</span></div>
       </div>
       <div class="lr-act"><button class="plus" data-act="quickLog" data-id="${esc(f.id)}" aria-label="Log ${esc(f.name)}">${IC.plus}</button><button class="star ${f.fav ? "on" : ""}" data-act="toggleFav" data-id="${esc(f.id)}" aria-label="${f.fav ? "Remove from favorites" : "Add to favorites"}">${IC.star}</button></div>
@@ -1876,7 +1896,7 @@ function libTable(list) {
     <tbody>${list.map(f => { const p = placeOf(f), pt = p ? ptype(p.type) : null; return `<tr data-act="editFood" data-id="${esc(f.id)}" tabindex="0">
       <td class="c-name"><div class="cn"><span class="em${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}</span><span class="tn">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</span></div></td>
       <td>${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : `<span class="muted">None</span>`}</td>
-      <td class="muted">${esc(f.serving || "1 serving")}</td>
+      <td class="muted">${esc(f.kind === "meal" ? mealContents(f) : f.serving || "1 serving")}</td>
       <td class="r num"><b>${fmt(f.cal)}</b></td><td class="r num"><b class="pro">${fmtG(f.pro)}</b></td><td class="r num muted">${density(f)} g</td>
       <td class="c"><button class="star ${f.fav ? "on" : ""}" data-act="toggleFav" data-id="${esc(f.id)}" aria-label="${f.fav ? "Remove from favorites" : "Add to favorites"}">${IC.star}</button></td>
       <td class="c"><button class="plus" data-act="quickLog" data-id="${esc(f.id)}" aria-label="Log ${esc(f.name)}">${IC.plus}</button></td></tr>`; }).join("")}</tbody></table></div>`;
@@ -1949,11 +1969,11 @@ VIEWS.history = {
     for (let i = 0; i < first.getDay(); i++) cells += "<span></span>";
     for (let day = 1; day <= daysIn; day++) {
       const k = `${y}-${pad(mo)}-${pad(day)}`; const d = composeDay(k); const ev = evalDay(d);
-      cells += `<button class="cal-day${k === t ? " today" : ""}${k > t ? " future" : ""}" data-act="pickDay" data-k="${k}" aria-label="${dateShort(k)}${ev.hit ? ", goals hit" : ""}">${ringSVG(34, d.n ? d.cal / (d.goalCal || 1) : 0, d.n ? d.pro / (d.goalPro || 1) : 0, { sw: 4.4, gap: 1.5, ratio: 0.64, line: true })}<span>${day}</span><i class="hitmark ${ev.hit ? "" : "no"}"></i></button>`;
+      cells += `<button class="cal-day${k === t ? " today" : ""}${k > t ? " future" : ""}${ev.hit ? " hit" : ""}" data-act="pickDay" data-k="${k}" aria-label="${dateShort(k)}${ev.hit ? ", goals hit" : ""}">${ringSVG(34, d.n ? d.cal / (d.goalCal || 1) : 0, d.n ? d.pro / (d.goalPro || 1) : 0, { sw: 4.4, gap: 1.5, ratio: 0.64, line: true })}<span>${day}</span>${ev.hit ? `<i class="hitbadge" aria-hidden="true">${IC.check}</i>` : ""}</button>`;
     }
     $("#hCal").innerHTML = `<div class="cal-head"><button class="icon-btn" data-act="calNav" data-d="-1" aria-label="Previous month">${IC.chevL}</button><h3>${first.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</h3><button class="icon-btn" data-act="calNav" data-d="1" aria-label="Next month" ${m >= t.slice(0, 7) ? "disabled" : ""}>${IC.chevR}</button></div>
       <div class="cal-dow">${"SMTWTFS".split("").map(c => `<span>${c}</span>`).join("")}</div><div class="cal-days">${cells}</div>
-      <p class="hint" style="margin:10px 2px 0">A green dot means both goals were hit. Tap any day to view or edit it.</p>`;
+      <p class="hint" style="margin:10px 2px 0">Green days with a check hit both goals. Tap any day to view or edit it.</p>`;
     // chart
     const N = S.histRange, W = N * 10, H = 100, maxF = 1.5;
     let bars = "";
@@ -2120,6 +2140,7 @@ function loggerHTML(f) {
   return `<div class="logger">
     ${isMeal ? "" : unitSeg(f, unit, "lgUnit")}
     <div class="stepper"><button data-act="lgStep" data-d="-1" aria-label="Less">−</button><input id="lgQty" inputmode="decimal" value="${qty}" data-in="lgQty" aria-label="Amount" enterkeyhint="done"><button data-act="lgStep" data-d="1" aria-label="More">+</button></div>
+    ${batchOf(f) && num(f.batch.left) >= 0.25 && !ADD.plan ? `<div class="lg-note">🧊 Takes from your fridge: ${fmtQty(f.batch.left)} portion${num(f.batch.left) === 1 ? "" : "s"} left</div>` : ""}
     <div class="u-line" id="lgLine">${isMeal ? "× the whole meal" : esc(unitLine(f, qty, unit))}</div>
     <div class="presets">${(isMeal ? [0.5, 1, 1.5, 2, 3] : unitPresets(f, unit)).map(p => `<button class="${num(qty) === p ? "on" : ""}" data-act="lgPreset" data-v="${p}">${isMeal ? fmtQty(p) : presetLabel(f, unit, p)}</button>`).join("")}</div>
     <div class="logger-foot"><span class="live num" id="lgLive">${fmt(n.cal)} cal · <b>${fmtG(n.pro)}</b></span><button class="btn primary" data-act="lgLog" data-id="${esc(f.id)}">${ADD.plan ? "Add to plan" : "Log it"}</button></div>
@@ -2641,7 +2662,7 @@ function openChooser() {
   openSheet({ id: "chooser", cls: "small", html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Add to your library</h2><span></span></div></div>
     <div class="sheet-body"><div class="opts" data-close-first="1">
       ${o("chooseGo", "🥚", "A food", "One item with its serving, calories, and protein.")}
-      ${o("chooseRecipe", "🍲", "A recipe or batch", "Ingredients split into portions. Leftovers are tracked for you.")}
+      ${o("chooseRecipe", "🍲", "A recipe", "Ingredients split into portions. Cook it, and the portions go in your fridge.")}
       ${o("chooseMeal", "🍽️", "A meal", "Several foods you often eat together, logged in one tap.")}
       ${o("chooseHaul", "🛒", "Scan groceries", "Scan products one after another.")}
       ${o("chooseImport", "📋", "Import a spreadsheet", "Bring in a list of foods all at once.")}
@@ -2774,7 +2795,7 @@ function openFoodEditor(food, pre = {}, opts = {}) {
   const isNew = !food;
   const f = food ? JSON.parse(JSON.stringify(food)) : { id: uid(), name: "", emoji: "", kind: "food", serving: "1 serving", grams: null, cal: "", pro: "", place: "", fav: false, barcode: "", items: [], yields: 1, uses: 0, created: Date.now(), ...pre };
   if (!Array.isArray(f.items)) f.items = []; if (!Array.isArray(f.tags)) f.tags = [];
-  ED = { f, isNew, orig: food ? JSON.parse(JSON.stringify(food)) : null, emojiOpen: false, pickOpen: false, pickQ: "", custom: false, afterSave: opts.afterSave, track: !!(food ? batchOf(food) : pre.track), left: null, pcTouched: false, more: !!(num(f.grams) || num(f.pcN) > 1 || codesOf(f).length) };
+  ED = { f, isNew, orig: food ? JSON.parse(JSON.stringify(food)) : null, emojiOpen: false, pickOpen: false, pickQ: "", custom: false, afterSave: opts.afterSave };
   delete f.track;
   openSheet({
     id: "editor", cls: "tall",
@@ -2797,7 +2818,7 @@ function recipeTotals() {
 function renderEd() {
   if (!ED) return;
   const f = ED.f, isR = f.kind === "recipe" || f.kind === "meal", noun = f.kind === "meal" ? "meal" : f.kind === "recipe" ? "recipe" : "food";
-  $("#edTitle").textContent = (ED.isNew ? "New " : "Edit ") + (f.kind === "recipe" && ED.track ? "batch" : noun);
+  $("#edTitle").textContent = (ED.isNew ? "New " : "Edit ") + noun;
   const p = placeOf(f), pt = p ? ptype(p.type) : null;
   setHTML($("#edBody"), `
     <div class="ed-hero"><button class="ed-emoji" data-act="edEmoji" aria-label="Choose an emoji">${esc(f.emoji || guessEmoji(f.name))}</button><input class="ed-name" id="edName" data-in="edName" placeholder="${isR ? "Recipe name" : "Food name"}" value="${esc(f.name)}" autocomplete="off"></div>
@@ -2808,14 +2829,8 @@ function renderEd() {
     <div class="group" style="margin-top:14px">
       <button class="row rowbtn plain" data-act="edPlace"><span class="lbl">Where it’s from</span>${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : `<span class="muted">Choose</span>`}<span class="chev">${IC.chevR}</span></button>
       <label class="row"><span class="lbl">Favorite</span><input type="checkbox" class="toggle" data-in="edFav" ${f.fav ? "checked" : ""}></label>
-    </div>
-    <button class="more-toggle${ED.more ? " open" : ""}" data-act="edMore">More options <span class="chev">${IC.chevR}</span></button>
-    ${ED.more ? `<div class="group">
-      ${isR ? "" : `<div class="row"><span class="lbl">Serving weight</span><input data-in="edGrams" inputmode="decimal" placeholder="Optional" value="${f.grams ?? ""}" class="short"><select data-ch="edWUnit" aria-label="Weight unit"><option value="g" ${f.wUnit !== "ml" ? "selected" : ""}>g</option><option value="ml" ${f.wUnit === "ml" ? "selected" : ""}>mL</option></select></div>
-`}
       <div class="row"><span class="lbl">Barcode${codesOf(f).length > 1 ? "s" : ""}</span><input data-in="edBarcode" inputmode="numeric" placeholder="Optional" value="${esc(codesOf(f).join(", "))}"></div>
     </div>
-    ${isR ? "" : `<p class="hint">Serving weight lets you log by ${f.wUnit === "ml" ? "mL" : "grams"} when you measure.</p>`}` : ""}
     ${!ED.isNew ? `<button class="btn danger block" style="margin-top:22px" data-act="edDelete">Delete ${noun}</button>` : ""}`);
   paintIcons($("#edBody"));
   edLive();
@@ -2824,10 +2839,11 @@ function edFoodHTML() {
   const f = ED.f;
   return `<div class="group">
       <div class="row"><span class="lbl">Serving</span><input data-in="edServing" placeholder="1 cup or 8 nuggets" value="${esc(f.serving || "")}"></div>
+      <div class="row"><span class="lbl">Serving weight</span><input data-in="edGrams" inputmode="decimal" placeholder="Optional" value="${f.grams ?? ""}" class="short"><select data-ch="edWUnit" aria-label="Weight unit"><option value="g" ${f.wUnit !== "ml" ? "selected" : ""}>g</option><option value="ml" ${f.wUnit === "ml" ? "selected" : ""}>mL</option></select></div>
       <div class="row"><span class="lbl">Calories</span><input data-in="edCal" inputmode="decimal" placeholder="0" value="${esc(f.cal ?? "")}"></div>
       <div class="row"><span class="lbl">Protein</span><input data-in="edPro" inputmode="decimal" placeholder="0" value="${esc(f.pro ?? "")}"><span class="unit">g</span></div>
     </div>
-    <p class="hint" id="edPcHint">${(() => { const pi = pieceInfo(f); return pi ? `You can log any number of ${esc(pi.many)}, not just whole servings.` : "For one serving, as printed on the label. Write a count, like 8 nuggets, to log by the piece."; })()}</p>
+    <p class="hint" id="edPcHint">${(() => { const pi = pieceInfo(f); return pi ? `You can log any number of ${esc(pi.many)}, not just whole servings.` : "For one serving, as printed on the label. Write a count, like 8 nuggets, to log by the piece. Add a weight to log by grams or mL."; })()}</p>
     <div id="edLive"></div>`;
 }
 function edRecipeHTML() {
@@ -2850,15 +2866,18 @@ function edRecipeHTML() {
       ${ED.custom ? `<div class="group" style="margin-top:8px;background:var(--fill2)"><div class="row"><span class="lbl">Name</span><input id="cuName" placeholder="Sauce"></div><div class="row"><span class="lbl">Calories</span><input id="cuCal" inputmode="decimal" placeholder="0"></div><div class="row"><span class="lbl">Protein</span><input id="cuPro" inputmode="decimal" placeholder="0"><span class="unit">g</span></div></div><button class="btn small primary" style="margin-top:8px" data-act="edCustomAdd">Add ingredient</button>` : `<button class="link" data-act="edCustom">+ Ingredient that isn’t in your library</button>`}
     </div>` : ""}
     ${f.kind === "meal" ? "" : `<div class="group" style="margin-top:14px">
-      <div class="row"><span class="lbl">${ED.track ? "Split into" : "Makes"}</span><input data-in="edYields" inputmode="decimal" value="${esc(f.yields ?? 1)}"><span class="unit">${ED.track ? "portions" : "servings"}</span></div>
-      <div class="row"><span class="lbl">${ED.track ? "Portion name" : "Serving name"}</span><input data-in="edServing" placeholder="${ED.track ? "1 portion" : "1 serving"}" value="${esc(f.serving || "")}"></div>
+      <div class="row"><span class="lbl">Makes</span><input data-in="edYields" inputmode="decimal" value="${esc(f.yields ?? 4)}" class="short"><span class="unit">portions</span></div>
+      <div class="row"><span class="lbl">Portion name</span><input data-in="edServing" placeholder="1 portion" value="${esc(f.serving || "")}"></div>
     </div>
-    <div class="group" style="margin-top:14px">
-      <label class="row"><span class="lbl">Track leftovers<br><small class="muted">Counts portions down as you eat them</small></span><input type="checkbox" class="toggle" data-in="edTrack" ${ED.track ? "checked" : ""}></label>
-      ${ED.track && !ED.isNew && batchOf(f) ? `<div class="row"><span class="lbl">Portions left</span><input data-in="edLeft" inputmode="decimal" value="${esc(ED.left ?? f.batch.left)}"><span class="unit">of ${fmtQty(f.batch.total)}</span></div>` : ""}
-    </div>
-    ${ED.track && ED.isNew ? `<label class="check-row"><input type="checkbox" class="toggle" id="edEatNow"><span>I’m eating a portion now</span></label>` : ""}`}
+    ${ED.isNew ? `<p class="hint">After you save, you can put the portions in your fridge if you just cooked it.</p>` : fridgeStatusHTML(f)}`}
     <div class="totals" id="edLive"></div>`;
+}
+function fridgeStatusHTML(f) {
+  const b = batchOf(f), live = b && num(b.left) >= 0.25;
+  return `<div class="list-h">Fridge</div><div class="group fridge-status">${live
+    ? `<button class="row rowbtn plain" data-act="openBatch" data-id="${esc(f.id)}"><span class="em">🧊</span><span class="lbl">${fmtQty(b.left)} of ${fmtQty(b.total)} portions in your fridge<br><small class="muted">${madeText(b.made)}</small></span><span class="muted">Manage</span><span class="chev">${IC.chevR}</span></button>`
+    : `<button class="row rowbtn" data-act="cookAgain" data-id="${esc(f.id)}">🍳 I cooked this: put ${fmtQty(num(f.yields) || 1)} portions in my fridge</button>`}</div>
+    <p class="hint">${live ? "Logging this recipe takes a portion from your fridge." : "Not in your fridge right now, so logging it just logs a portion."}</p>`;
 }
 function edPickListHTML() {
   const q = ED.pickQ.trim().toLowerCase();
@@ -2871,7 +2890,7 @@ function edLive() {
   if (f.kind === "meal") { const t = recipeTotals(); el.innerHTML = `<span>Whole meal: <b class="num">${fmt(t.cal)} cal · ${fmtG(t.pro)}</b></span>`; }
   else if (f.kind === "recipe") {
     const t = recipeTotals();
-    el.innerHTML = `<span>${ED.track ? "Per portion" : "Per serving"}: <b class="num">${fmt(t.per.cal)} cal · ${fmtG(t.per.pro)}</b></span><span>Whole recipe: <b class="num">${fmt(t.cal)} cal · ${fmtG(t.pro)}</b></span>`;
+    el.innerHTML = `<span>Per portion: <b class="num">${fmt(t.per.cal)} cal · ${fmtG(t.per.pro)}</b></span><span>Whole recipe: <b class="num">${fmt(t.cal)} cal · ${fmtG(t.pro)}</b></span>`;
   } else {
     const cal = evalNum(f.cal), pro = evalNum(f.pro), g = evalNum(f.grams);
     const parts = [];
@@ -2893,13 +2912,11 @@ function edSave() {
     if (f.kind === "meal") { f.yields = 1; f.serving = "1 meal"; }
     const t = recipeTotals();
     f.yields = t.y; f.cal = r0(t.per.cal); f.pro = r1(t.per.pro); f.grams = null;
-    if (f.kind === "recipe" && ED.track) {
+    if (f.kind === "recipe") {
       const b = batchOf(f);
-      if (b && ED.left == null && num(b.left) === num(b.total) && b.made === todayKey()) f.batch = { ...b, total: f.yields, left: f.yields };
-      else if (b) { const lv = ED.left != null ? evalNum(ED.left) : num(b.left); f.batch = { ...b, left: Math.max(0, r1(lv) || 0), total: Math.max(num(b.total), r1(lv) || 0) }; }
-      else f.batch = { id: uid(), made: todayKey(), total: f.yields, left: f.yields };
+      if (b && num(b.left) === num(b.total) && b.made === todayKey() && num(b.total) !== f.yields) f.batch = { ...b, total: f.yields, left: f.yields };
       if (!f.serving || f.serving === "1 serving") f.serving = "1 portion";
-    } else if (f.kind === "recipe" && !ED.track) delete f.batch;
+    }
     f.items = f.items.map(it => { const fd = it.foodId ? getFood(it.foodId) : null; return fd ? { foodId: fd.id, name: fd.name, emoji: fd.emoji, qty: num(evalNum(it.qty)) || 0, unit: it.unit || "srv", cal: num(fd.cal), pro: num(fd.pro), serving: fd.serving } : { ...it, foodId: null, qty: num(evalNum(it.qty)) || 0 }; });
   } else {
     const cal = evalNum(f.cal);
@@ -2910,14 +2927,14 @@ function edSave() {
     delete f.pcN; delete f.pcName;
   }
   for (const c of codes) { const dup = findByBarcode(c); if (dup && dup.id !== f.id) { toast(`Barcode ${c} is already on ${dup.name}.`); return; } }
-  const eatNow = ED.isNew && ED.track && $("#edEatNow") && $("#edEatNow").checked;
+  const askCooked = ED.isNew && f.kind === "recipe" && !ED.afterSave;
   delete f.tags;
   const saved = putFood(f);
   const after = ED.afterSave, wasNew = ED.isNew, orig = ED.orig;
   if (f.place) S.lastPlace = f.place;
   closeSheet(topSheet("editor"));
-  if (eatNow) { logFood(saved, 1, "srv", null, S.view === "today" ? S.date : todayKey()); }
-  else if (wasNew || !propagateFood(saved, orig)) toast(wasNew ? (batchOf(saved) ? `Saved ${saved.name}: ${fmtQty(saved.batch.left)} portions in your fridge` : `Saved ${saved.name} to your library`) : `Saved ${saved.name}`);
+  if (askCooked) setTimeout(() => openCooked(saved.id), 380);
+  else if (wasNew || !propagateFood(saved, orig)) toast(wasNew ? `Saved ${saved.name} to your library` : `Saved ${saved.name}`);
   if (after) after(saved);
 }
 
@@ -3328,7 +3345,7 @@ const ACT = {
   fitsMore: () => { S.fitsMore = !S.fitsMore; render(); },
   starter: () => addStarter(),
   newFood: el => openFoodEditor(null, el && el.dataset.name ? { name: el.dataset.name, emoji: guessEmoji(el.dataset.name) } : {}),
-  newRecipe: () => openFoodEditor(null, { kind: "recipe", track: true, serving: "1 portion", yields: 4 }),
+  newRecipe: () => openFoodEditor(null, { kind: "recipe", serving: "1 portion", yields: 4, emoji: "🍲" }),
   newMeal: () => openFoodEditor(null, { kind: "meal", serving: "1 meal", items: [] }),
   edMore: () => { ED.more = !ED.more; renderEd(); },
   addNew: () => openChooser(),
@@ -3362,9 +3379,12 @@ const ACT = {
     logFood(f, Math.min(1, num(b.left)), "srv", null, date); flashPlus(el);
   },
   openBatch: el => openBatch(el.dataset.id),
-  btAdj: el => { const f = getFood(BT && BT.id), b = batchOf(f); if (!b) return; const left = Math.max(0, num(b.left) + num(el.dataset.d)); putFood({ ...f, batch: { ...b, left, total: Math.max(num(b.total), left) } }); renderBatch(); },
-  cookAgain: el => { const f = getFood(el.dataset.id); if (!f) return; const n = Math.max(1, num(f.yields) || 1); putFood({ ...f, batch: { id: uid(), made: todayKey(), total: n, left: n } }); toast(`New batch: ${fmtQty(n)} portions of ${f.name} in your fridge.`); renderBatch(); },
-  tossBatch: async el => { const f = getFood(el.dataset.id), b = batchOf(f); if (!b) return; if (!(await confirmSheet(`Toss the rest of ${f.name}?`, "It leaves your fridge list. The recipe stays in your library.", "Toss it"))) return; putFood({ ...f, batch: { ...b, left: 0 } }); closeSheet(topSheet("batch")); toast(`Tossed the rest of ${f.name}.`); },
+  btAdj: el => { const f = getFood(BT && BT.id), b = batchOf(f); if (!b) return; const left = Math.max(0, num(b.left) + num(el.dataset.d)); putFood({ ...f, batch: { ...b, left, total: Math.max(num(b.total), left) } }); renderBatch(); toast(num(el.dataset.d) < 0 ? `Threw out a portion. ${fmtQty(left)} left.` : `Added a portion. ${fmtQty(left)} left.`); },
+  cookFridge: el => { const f = getFood(el.dataset.id); closeSheet(topSheet("cooked")); if (!f) return; const n = num(f.yields) || 1; putFood({ ...f, batch: { id: uid(), made: todayKey(), total: n, left: n } }); toast(`${fmtQty(n)} portions of ${f.name} are in your fridge.`); },
+  cookEat: el => { const f = getFood(el.dataset.id); closeSheet(topSheet("cooked")); if (!f) return; const n = num(f.yields) || 1; const nf = putFood({ ...f, batch: { id: uid(), made: todayKey(), total: n, left: n } }); logFood(nf, 1, "srv", null, todayKey()); },
+  cookNo: () => { closeSheet(topSheet("cooked")); toast("Recipe saved to your library."); },
+  cookAgain: el => { const f = getFood(el.dataset.id); if (!f) return; const n = Math.max(1, num(f.yields) || 1); const nf = putFood({ ...f, batch: { id: uid(), made: todayKey(), total: n, left: n } }); toast(`${fmtQty(n)} portions of ${f.name} are in your fridge.`); renderBatch(); if (ED && ED.f.id === f.id) { ED.f.batch = nf.batch; renderEd(); } },
+  tossBatch: async el => { const f = getFood(el.dataset.id), b = batchOf(f); if (!b) return; if (!(await confirmSheet(`Throw out the rest of ${f.name}?`, "It leaves your fridge. The recipe stays in your library.", "Throw it out"))) return; const was = num(b.left); putFood({ ...f, batch: { ...b, left: 0 } }); closeSheet(topSheet("batch")); toast(`Threw out the rest of ${f.name}.`, { undo: () => { const g = getFood(f.id); if (g && g.batch) putFood({ ...g, batch: { ...g.batch, left: was } }); } }); },
 
   /* barcode matching */
   scanLink: el => { const f = getFood(el.dataset.id); if (!f || !ADD || !ADD.scan.code) return; linkBarcode(f, ADD.scan.code); ADD.scan = { state: "found", foodId: f.id }; ADD.expanded = f.id; const q = defaultQty(f); ADD.qty = q.qty; ADD.unit = q.unit; renderAddBody(); },
@@ -3659,7 +3679,7 @@ const IN = {
   estText: el => { ADD.est.text = el.value; },
   plateRest: el => { ADD.plate.rest = el.checked; renderAddBody(true); },
   edName: el => { ED.f.name = el.value; if (!ED.f.emoji) { const b = $(".ed-emoji"); if (b) b.textContent = guessEmoji(el.value); } },
-  edServing: el => { ED.f.serving = el.value; const h = $("#edPcHint"), pi = pieceInfo(ED.f); if (h && ED.f.kind !== "recipe" && ED.f.kind !== "meal") h.textContent = pi ? `You can log any number of ${pi.many}, not just whole servings.` : "For one serving, as printed on the label. Write a count, like 8 nuggets, to log by the piece."; },
+  edServing: el => { ED.f.serving = el.value; const h = $("#edPcHint"), pi = pieceInfo(ED.f); if (h && ED.f.kind !== "recipe" && ED.f.kind !== "meal") h.textContent = pi ? `You can log any number of ${pi.many}, not just whole servings.` : "For one serving, as printed on the label. Write a count, like 8 nuggets, to log by the piece. Add a weight to log by grams or mL."; },
   edGrams: el => { ED.f.grams = el.value; edLive(); },
   edCal: el => { ED.f.cal = el.value; edLive(); },
   edPro: el => { ED.f.pro = el.value; edLive(); },
@@ -3686,7 +3706,7 @@ const IN = {
   }
 };
 const CH = {
-  edWUnit: el => { if (ED) { ED.f.wUnit = el.value; renderEd(); } },
+  edWUnit: el => { if (ED) { ED.f.wUnit = el.value; } },
   libSort: el => { S.lib.sort = el.value; S.lib.dir = 1; render(); },
   libPlace: el => { S.lib.place = el.value; render(); },
   ingUnit: el => { const i = num(el.dataset.i); const it = ED.f.items[i]; const fd = it && getFood(it.foodId); if (!it || !fd) return; const u = el.value; if (u !== (it.unit || "srv")) { it.qty = convertQty(fd, it.qty, it.unit || "srv", u); it.unit = u; } renderEd(); },
@@ -4685,6 +4705,57 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .w-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 4px 0 10px;border-radius:999px;background:var(--fill);font-size:12.5px;color:var(--text2)}
 .w-chip b{color:var(--text)}
 .w-chip button{width:22px;height:22px;border-radius:50%;border:0;background:transparent;color:var(--text3);font-size:15px;line-height:1}
+</style>
+<style id="v46">
+/* =========================================================
+   CalTrack 4.6
+   ========================================================= */
+/* desktop: the track panel always fits its column */
+@media (min-width: 900px){
+  .tcol-a .hero-ring{max-width:min(360px,calc((100vh - 560px) * 1.52));min-width:220px;margin:0 auto}
+  .tcol-a .hero{padding:12px 16px 14px}
+  .tcol-a .hero-stats{margin-top:12px}
+  .tcol-a .hero-tools{margin-top:10px}
+  .tcol-a .wk{padding:14px 0 14px}
+  .tcol-a .wk .hint{margin-top:8px}
+  .tcol-a{scrollbar-width:none;overscroll-behavior:contain}
+}
+/* history: days you hit both goals are easy to spot */
+.cal-day{position:relative}
+.cal-day.hit{background:var(--goodBg)}
+.cal-day.hit span{color:var(--good);font-weight:800}
+.hitbadge{position:absolute;top:2px;right:4px;width:15px;height:15px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 2px var(--surface)}
+.hitbadge svg{width:9px;height:9px}
+.cal-day .hitmark{display:none}
+/* planner */
+.plan-list .plan-item{align-items:center}
+.pi-act{display:flex;gap:4px;flex:none}
+.icon-btn.ok{background:var(--goodBg);color:var(--good)}
+.plan-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 16px 2px}
+.plan-sum>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;background:var(--fill2)}
+.plan-sum>div>span{font-size:12px;font-weight:600;color:var(--text2)}
+.plan-sum>div>b{font-size:14.5px}
+.idea{margin:12px 16px 0;padding:12px;border-radius:18px}
+.idea-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.idea-h span{font-size:12.5px;font-weight:700;color:var(--text2)}
+.idea-h .link{padding:2px 0;font-size:13.5px}
+.idea-row{display:flex;align-items:center;gap:10px;padding:6px 0}
+.idea-row+.idea-row{border-top:.5px solid var(--sep)}
+.idea-row .em{width:30px;height:30px;font-size:16px}
+.ir-name{flex:1;min-width:0;font-weight:600;font-size:14px;line-height:1.25;display:flex;flex-direction:column}
+.ir-name small{font-weight:500;color:var(--text2);font-size:12.5px}
+.ir-num{text-align:right;font-weight:700;font-size:14px;display:flex;flex-direction:column}
+.ir-num small{color:var(--pro);font-size:12.5px}
+.idea-add{margin-top:10px;justify-content:space-between}
+.idea-add .muted{font-weight:600;font-size:12.5px}
+.planner .plan-btns{display:flex;gap:8px;padding:14px 16px 0}
+.planner .plan-btns .btn{flex:1}
+.plan-clear{display:block;margin:8px auto 0;font-size:13.5px;color:var(--text2)}
+/* fridge */
+.fr-btns{display:flex;gap:6px;align-items:center}
+.lg-note{font-size:13px;font-weight:600;color:var(--accent);text-align:center;margin-bottom:-4px}
+.fridge-status .rowbtn .lbl{line-height:1.35}
+.fridge-status .em{width:32px;height:32px;font-size:17px}
 </style>
 </body>
 </html>
