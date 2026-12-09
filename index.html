@@ -432,7 +432,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "4.4";
+const APP_VERSION = "4.5";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1185,8 +1185,6 @@ function singular(w) {
 const NONPIECE = /^(g|grams?|kg|oz|fl|floz|ounces?|ml|l|liters?|lbs?|pounds?|cups?|tbsp|tsp|tablespoons?|teaspoons?|servings?|portions?|bowls?|plates?|orders?|meals?|bags?|boxes?|cans?|containers?|packs?|packets?|per|each|scoops?|handfuls?)$/i;
 function pieceInfo(f) {
   if (!f || f.kind === "meal") return null;
-  if (num(f.pcN) > 1 && String(f.pcName || "").trim()) { const m = String(f.pcName).trim(); return { n: num(f.pcN), one: singular(m), many: m }; }
-  if (f.pcN === 0) return null;
   const s = String(f.serving || "");
   if (/[+,&]/.test(s)) return null;
   let m = /\((\d+(?:\.\d+)?)\s+([a-zA-Z][a-zA-Z\-]*)/.exec(s);
@@ -1200,8 +1198,9 @@ function pieceInfo(f) {
   return null;
 }
 function unitsFor(f) {
-  const u = [{ id: "srv", label: f && f.batch ? "Portions" : "Servings" }], pi = pieceInfo(f);
+  const u = [], pi = pieceInfo(f);
   if (pi) u.push({ id: "pc", label: pi.many.charAt(0).toUpperCase() + pi.many.slice(1) });
+  u.push({ id: "srv", label: f && f.batch ? "Portions" : "Servings" });
   if (num(f.grams) > 0 && f.kind !== "meal") u.push({ id: "g", label: f.wUnit === "ml" ? "mL" : "Grams" });
   return u;
 }
@@ -1228,7 +1227,7 @@ function presetLabel(f, u, p) { if (u === "g") return p + (f.wUnit === "ml" ? " 
 function unitLine(f, qty, u) {
   const pi = pieceInfo(f), s = f.serving || "serving";
   if (u === "g") return `${f.wUnit === "ml" ? "milliliters" : "grams"}${num(f.grams) ? ` · ${fmtQty(Math.round(qty / num(f.grams) * 100) / 100)} serving${qty === num(f.grams) ? "" : "s"}` : ""}`;
-  if (u === "pc") { const q = num(qty); return q <= pi.n ? `${q === 1 ? pi.one : pi.many} · ${fmtQty(q)} of the ${pi.n} in a serving` : `${pi.many} · ${fmtQty(Math.round(q / pi.n * 100) / 100)} servings`; }
+  if (u === "pc") { const q = num(qty); return q === pi.n ? `${pi.many} · 1 serving` : q < pi.n ? `${q === 1 ? pi.one : pi.many} · ${fmtQty(q)} of the ${pi.n} in a serving` : `${pi.many} · ${fmtQty(Math.round(q / pi.n * 100) / 100)} servings`; }
   return `× ${s}${pi && num(qty) !== 1 ? ` = ${fmtQty(Math.round(qty * pi.n * 100) / 100)} ${pi.many}` : ""}`;
 }
 function nutrFor(f, qty, unit) {
@@ -1238,6 +1237,7 @@ function nutrFor(f, qty, unit) {
 function defaultQty(f) {
   if (f.lastUnit === "g" && num(f.grams) > 0 && num(f.lastQty) > 0) return { qty: num(f.lastQty), unit: "g" };
   if (f.lastUnit === "pc" && pieceInfo(f) && num(f.lastQty) > 0) return { qty: num(f.lastQty), unit: "pc" };
+  if (!f.lastUnit && f.kind !== "meal" && !f.batch) { const pi = pieceInfo(f); if (pi) return { qty: pi.n, unit: "pc" }; }
   return { qty: f.lastUnit === "srv" && num(f.lastQty) > 0 ? num(f.lastQty) : 1, unit: "srv" };
 }
 function qtyText(f, qty, unit) {
@@ -1896,8 +1896,11 @@ function historyWeightHTML(N) {
   const reg = ser.length >= 2 ? linReg(ser.map(p => [p.i, p.w])) : null;
   const change = ser.length >= 2 ? ser[ser.length - 1].avg - ser[0].avg : null;
   const m = maintenanceEstimate();
-  return `<div class="cal-head"><h3>Weight</h3><span class="aside" style="color:var(--text2);font-size:14px">Last ${N} days</span></div>
-    ${ser.length >= 2 ? `<div style="margin:6px 0 0">${sparkSVG(ser, N, 150).replace('class="spark"', 'class="spark big"')}</div><div class="legend"><span><i style="background:var(--accent)"></i>7-day average</span><span><i style="background:var(--text3)"></i>Daily weigh-ins</span></div>` : `<p class="hint" style="margin:6px 0 0">Log your weight on the Today screen. A trend line appears after two weigh-ins.</p>`}
+  const today = W[todayKey()], recent = keys.slice().reverse().slice(0, 4);
+  return `<div class="cal-head"><h3>Weight</h3><div class="seg mini">${[["lb", "lb"], ["kg", "kg"]].map(([v, l]) => `<button class="${u === v ? "on" : ""}" data-act="setWUnit" data-v="${v}">${l}</button>`).join("")}</div></div>
+    <div class="w-log"><input id="wIn" inputmode="decimal" placeholder="${today != null ? "" : latest != null ? "Last: " + r1(latest) + " " + u : "Today’s weight"}" value="${today ?? ""}" aria-label="Today’s weight" enterkeyhint="done"><span class="unit">${u}</span><button class="btn small primary" data-act="wSave">${today != null ? "Update today" : "Log today"}</button></div>
+    ${recent.length ? `<div class="w-recent">${recent.map(k => `<span class="w-chip"><b class="num">${r1(W[k])}</b> ${esc(dayName(k) === "Today" || dayName(k) === "Yesterday" ? dayName(k) : dateShort(k).replace(/^\w+, /, ""))}<button data-act="wDel" data-k="${k}" aria-label="Delete this weigh-in">×</button></span>`).join("")}</div>` : ""}
+    ${ser.length >= 2 ? `<div style="margin:6px 0 0">${sparkSVG(ser, N, 150).replace('class="spark"', 'class="spark big"')}</div><div class="legend"><span><i style="background:var(--accent)"></i>7-day average</span><span><i style="background:var(--text3)"></i>Daily weigh-ins</span></div>` : `<p class="hint" style="margin:6px 0 0">Weigh in whenever you like. A trend line appears after two weigh-ins.</p>`}
     <div class="kpis" style="margin-top:14px">
       <div class="kpi" style="background:var(--fill2);border-radius:16px"><div class="k">Latest</div><div class="v num" style="font-size:22px">${latest != null ? r1(latest) : "–"} <small>${u}</small></div></div>
       <div class="kpi" style="background:var(--fill2);border-radius:16px"><div class="k">Change</div><div class="v num" style="font-size:22px">${change != null ? (change > 0 ? "+" : "") + r1(change) : "–"} <small>${u}</small></div></div>
@@ -1975,7 +1978,7 @@ VIEWS.history = {
     const agg = {};
     for (let i = 0; i < 7; i++) composeDay(addDays(t, -i)).entries.forEach(e => { if (e.imported) return; const key = e.foodId || e.name; const a = agg[key] ||= { name: e.name, emoji: e.emoji, n: 0, pro: 0, cal: 0 }; a.n++; a.pro += num(e.pro); a.cal += num(e.cal); });
     const top = Object.values(agg).sort((a, b) => b.pro - a.pro).slice(0, 5);
-    $("#hWeight").innerHTML = historyWeightHTML(N);
+    if (!inputFocused($("#hWeight"))) setHTML($("#hWeight"), historyWeightHTML(N));
     $("#hTop").innerHTML = `<div class="section-title" style="margin-top:0"><h3>Top protein sources</h3><span class="aside">Last 7 days</span></div>
       <div class="group top-foods">${top.length ? top.map(a => `<div class="row"><span class="em" style="width:34px;height:34px;font-size:18px">${esc(a.emoji || "🍽️")}</span><span class="lbl">${esc(a.name)}<br><small style="color:var(--text2)">${a.n} time${a.n === 1 ? "" : "s"} · ${fmt(a.cal)} cal</small></span><b style="color:var(--pro)">${fmtG(a.pro)}</b></div>`).join("") : `<div class="row" style="color:var(--text2)">Nothing logged this week yet.</div>`}</div>`;
     // recent days
@@ -2012,6 +2015,7 @@ VIEWS.settings = {
           <div class="seg">${[["atleast", "Eat at least"], ["near", "Land near"], ["under", "Stay under"]].map(([v, l]) => `<button class="${s.calMode === v ? "on" : ""}" data-act="setMode" data-v="${v}">${l}</button>`).join("")}</div></div>
         ${s.calMode === "near" ? `<div class="row"><span class="lbl">Counts as hit within</span><select data-ch="setTol">${[5, 10, 15, 20].map(v => `<option value="${v}" ${num(s.tol) === v ? "selected" : ""}>±${v}%</option>`).join("")}</select></div>` : ""}
       </div>
+      ${(() => { const W = weightsMap(), ks = Object.keys(W).sort(); if (!ks.length) return ""; const w = W[ks[ks.length - 1]], u = s.wUnit || "lb", lb = u === "kg" ? w * 2.2046 : w; return `<div class="sug"><b>Protein from your latest weigh-in (${r1(w)} ${u})</b><span>A common target for active people is 0.7 to 1 g per pound: ${r0(lb * 0.7)} to ${r0(lb)} g a day.</span><button class="btn small" data-act="pcUse" data-v="${r0(lb * 0.8)}">Use ${r0(lb * 0.8)} g</button></div>`; })()}
       <p class="hint">${modeText}, and protein reaches its goal. Changes apply from today, and you can choose to apply them to past days too.</p>
     </section>
     <section class="set-sec"><h3>Training days</h3>
@@ -2033,16 +2037,6 @@ VIEWS.settings = {
         ${aiKey() ? `<div class="row"><span class="lbl">${aiProv() === "gemini" ? "Gemini" : "Anthropic"} key</span><span class="muted">Saved</span></div><button class="row rowbtn danger" data-act="aiRemove">Remove key</button>` : `<div class="row"><input id="aiKeyIn" type="password" autocomplete="off" placeholder="${aiProv() === "gemini" ? "Paste a Gemini API key" : "Paste an Anthropic API key"}" class="full"><button class="btn small" data-act="aiSave">Save</button></div>`}
       </div>
       <p class="hint">${aiProv() === "gemini" ? "Get a free key at aistudio.google.com: Get API key, then Create API key. New keys start with AQ. The free tier has a daily limit that easily covers logging meals." : "Create a key at console.anthropic.com. Each estimate costs roughly a cent."} ${S.mode === "cloud" ? "Your key syncs privately to your other devices." : ""}</p>
-    </section>
-    <section class="set-sec"><h3>Body weight</h3>
-      ${(() => { const W = weightsMap(), keys = Object.keys(W).sort().reverse(), u = s.wUnit || "lb", latest = keys.length ? W[keys[0]] : null, lb = latest == null ? null : u === "kg" ? latest * 2.2046 : latest;
-        return `<div class="group">
-        <div class="row"><span class="lbl">Today</span><input id="wIn" inputmode="decimal" placeholder="${latest != null ? r1(latest) : "Weight"}" value="${W[todayKey()] ?? ""}" class="short" aria-label="Today’s weight"><span class="unit">${u}</span><button class="btn small" data-act="wSave">Save</button></div>
-        ${keys.filter(k => k !== todayKey()).slice(0, 5).map(k => `<div class="row"><span class="lbl">${esc(dayName(k) === "Today" || dayName(k) === "Yesterday" ? dayName(k) : dateShort(k))}</span><span class="num">${r1(W[k])} ${u}</span><button class="icon-btn plain" data-act="wDel" data-k="${k}" aria-label="Delete this weigh-in">${IC.close}</button></div>`).join("")}
-        <div class="row"><div class="seg grow">${[["lb", "Pounds"], ["kg", "Kilograms"]].map(([v, l]) => `<button class="${u === v ? "on" : ""}" data-act="setWUnit" data-v="${v}">${l}</button>`).join("")}</div></div>
-      </div>
-      <p class="hint">${keys.length >= 2 ? esc(weightTrendText(u)) + ". " : ""}Weigh in whenever you like. History shows your trend and an estimated maintenance level once there’s enough data.</p>
-      ${lb ? `<div class="sug"><b>Protein suggestion</b><span>A common target for active people is 0.7 to 1 g per pound: ${r0(lb * 0.7)} to ${r0(lb)} g a day for you.</span><button class="btn small" data-act="pcUse" data-v="${r0(lb * 0.8)}">Use ${r0(lb * 0.8)} g</button></div>` : ""}`; })()}
     </section>
     <section class="set-sec"><h3>Portion estimates</h3>
       <div class="group"><div class="row col"><div class="lbl">Your hand size</div><div class="seg">${[["s", "Smaller"], ["m", "Average"], ["l", "Larger"]].map(([v, l]) => `<button class="${hand === v ? "on" : ""}" data-act="setHand" data-v="${v}">${l}</button>`).join("")}</div></div></div>
@@ -2098,7 +2092,7 @@ function openAdd(opts = {}) {
 function renderAddTop() {
   if (!ADD) return;
   const sub = ADD.tab !== "foods", titles = { quick: "Quick add", estimate: "Estimate", scan: "Scan" };
-  $("#addBack").classList.toggle("hidden", !sub);
+  $("#addBack").classList.toggle("invis", !sub);
   setHTML($("#addTitle"), sub ? titles[ADD.tab] : ADD.plan ? "Add to plan" : "Log food");
   setHTML($("#addPast"), !ADD.plan && ADD.date !== todayKey() ? `<div class="past-bar slim"><span class="pb-ic">${IC.clock}</span><div class="pb-txt"><b>Logging to ${esc(dateShort(ADD.date))}</b></div><button class="btn small primary" data-act="addToday">Switch to today</button></div>` : "");
   $("#addSearch").classList.toggle("hidden", sub);
@@ -2163,7 +2157,7 @@ function addFoodsHTML() {
   const meals = foods.filter(f => f.kind === "meal" && !seen.has(f.id));
   if (meals.length) { meals.forEach(f => seen.add(f.id)); h += `<div class="list-h">Your meals</div><div class="list">${meals.map(addRow).join("")}</div>`; }
   const rest = foods.filter(f => !seen.has(f.id)).sort((a, b) => a.name.localeCompare(b.name));
-  if (rest.length) h += ADD.showAll ? `<div class="list-h">All foods, A to Z</div><div class="list">${rest.map(addRow).join("")}</div>` : `<button class="browse" data-act="addShowAll">Browse all ${foods.length} foods <span class="chev">${IC.chevR}</span></button>`;
+  if (rest.length) h += ADD.showAll || seen.size < 4 ? `<div class="list-h">${seen.size ? "All foods, A to Z" : "Your foods, A to Z"}</div><div class="list">${rest.map(addRow).join("")}</div>` : `<button class="browse" data-act="addShowAll">Browse all ${foods.length} foods <span class="chev">${IC.chevR}</span></button>`;
   return h;
 }
 function addQuickHTML() {
@@ -2818,10 +2812,10 @@ function renderEd() {
     <button class="more-toggle${ED.more ? " open" : ""}" data-act="edMore">More options <span class="chev">${IC.chevR}</span></button>
     ${ED.more ? `<div class="group">
       ${isR ? "" : `<div class="row"><span class="lbl">Serving weight</span><input data-in="edGrams" inputmode="decimal" placeholder="Optional" value="${f.grams ?? ""}" class="short"><select data-ch="edWUnit" aria-label="Weight unit"><option value="g" ${f.wUnit !== "ml" ? "selected" : ""}>g</option><option value="ml" ${f.wUnit === "ml" ? "selected" : ""}>mL</option></select></div>
-      <div class="row"><span class="lbl">Pieces in a serving</span><input data-in="edPcN" inputmode="numeric" placeholder="None" value="${(() => { const pi = pieceInfo(f); return pi ? pi.n : ""; })()}" class="short"><input data-in="edPcName" placeholder="nuggets" value="${(() => { const pi = pieceInfo(f); return pi ? esc(pi.many) : ""; })()}" class="short left"></div>`}
+`}
       <div class="row"><span class="lbl">Barcode${codesOf(f).length > 1 ? "s" : ""}</span><input data-in="edBarcode" inputmode="numeric" placeholder="Optional" value="${esc(codesOf(f).join(", "))}"></div>
     </div>
-    ${isR ? "" : `<p class="hint">Serving weight lets you log by ${f.wUnit === "ml" ? "mL" : "grams"} when you measure. Pieces let you log part of a serving, like 3 of 8 nuggets.</p>`}` : ""}
+    ${isR ? "" : `<p class="hint">Serving weight lets you log by ${f.wUnit === "ml" ? "mL" : "grams"} when you measure.</p>`}` : ""}
     ${!ED.isNew ? `<button class="btn danger block" style="margin-top:22px" data-act="edDelete">Delete ${noun}</button>` : ""}`);
   paintIcons($("#edBody"));
   edLive();
@@ -2829,11 +2823,11 @@ function renderEd() {
 function edFoodHTML() {
   const f = ED.f;
   return `<div class="group">
-      <div class="row"><span class="lbl">Serving</span><input data-in="edServing" placeholder="1 cup" value="${esc(f.serving || "")}"></div>
+      <div class="row"><span class="lbl">Serving</span><input data-in="edServing" placeholder="1 cup or 8 nuggets" value="${esc(f.serving || "")}"></div>
       <div class="row"><span class="lbl">Calories</span><input data-in="edCal" inputmode="decimal" placeholder="0" value="${esc(f.cal ?? "")}"></div>
       <div class="row"><span class="lbl">Protein</span><input data-in="edPro" inputmode="decimal" placeholder="0" value="${esc(f.pro ?? "")}"><span class="unit">g</span></div>
     </div>
-    <p class="hint">For one serving, as printed on the label.</p>
+    <p class="hint" id="edPcHint">${(() => { const pi = pieceInfo(f); return pi ? `You can log any number of ${esc(pi.many)}, not just whole servings.` : "For one serving, as printed on the label. Write a count, like 8 nuggets, to log by the piece."; })()}</p>
     <div id="edLive"></div>`;
 }
 function edRecipeHTML() {
@@ -2913,7 +2907,7 @@ function edSave() {
     f.cal = r0(cal); f.pro = r1(evalNum(f.pro) || 0);
     const g = evalNum(f.grams); f.grams = g > 0 ? r1(g) : null;
     f.items = [];
-    if (ED.pcTouched) { const pn = evalNum(f.pcN), nm = String(f.pcName || "").trim(); if (pn > 1 && nm) { f.pcN = r1(pn); f.pcName = nm.slice(0, 24); } else { f.pcN = 0; f.pcName = ""; } }
+    delete f.pcN; delete f.pcName;
   }
   for (const c of codes) { const dup = findByBarcode(c); if (dup && dup.id !== f.id) { toast(`Barcode ${c} is already on ${dup.name}.`); return; } }
   const eatNow = ED.isNew && ED.track && $("#edEatNow") && $("#edEatNow").checked;
@@ -2956,7 +2950,7 @@ function renderPP() {
 function openPlaceEdit(name) {
   const p = placesList().find(x => x.name === name); if (!p) return;
   const n = foodsList().filter(f => f.place === name).length;
-  openSheet({ id: "placeEdit", cls: "small", html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Edit place</h2><button class="link" data-act="peSave" data-n="${esc(name)}">Save</button></div></div>
+  openSheet({ id: "placeEdit", cls: "small tall", html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Edit place</h2><button class="link" data-act="peSave" data-n="${esc(name)}">Save</button></div></div>
     <div class="sheet-body"><div class="group"><div class="row"><span class="lbl">Name</span><input id="peName" value="${esc(p.name)}" autocomplete="off"></div></div>
     <div class="list-h">Type</div><div class="type-pick" id="peType">${PLACE_TYPES.map(t => `<button class="tp ${p.type === t.id ? "on" : ""}" data-act="peType" data-t="${t.id}"><span>${t.em}</span>${t.name}</button>`).join("")}</div>
     <p class="hint">${n} food${n === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} from here.</p>
@@ -3015,7 +3009,7 @@ function openWelcome() {
   if (topSheet("welcome")) return;
   const s = settings(); WMODE = s.calMode;
   openSheet({
-    id: "welcome", cls: "small",
+    id: "welcome", cls: "small tall",
     html: `<div class="sheet-body welcome">
       <div class="ring-wrap" id="wRing">${ringSVG(200, 0, 0, { zero: true, sw: 15, gap: 5, ratio: 0.62, detail: true })}</div>
       <h2>Welcome to CalTrack</h2>
@@ -3091,7 +3085,7 @@ let GS = null;
 function openGoalSheet(date) {
   const d = composeDay(date);
   openSheet({
-    id: "goals", cls: "small",
+    id: "goals", cls: "small tall",
     html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Goal for ${esc(dayName(date) === "Today" ? "today" : dateShort(date))}</h2><button class="link" data-act="goalSave">Save</button></div></div>
     <div class="sheet-body">
       <div class="group"><div class="row"><span class="lbl">Calories</span><input id="gsCal" inputmode="numeric" value="${d.goalCal}"><span class="unit">cal</span></div><div class="row"><span class="lbl">Protein</span><input id="gsPro" inputmode="numeric" value="${d.goalPro}"><span class="unit">g</span></div></div>
@@ -3574,9 +3568,9 @@ const ACT = {
     const i = $("#wIn"), k = todayKey(); const v = evalNum(i ? i.value : "");
     if (i && !i.value.trim()) { if (weightsMap()[k] != null) { putWeight(k, null); toast("Weight removed"); mountedSettingsRefresh(); } return; }
     if (!(v > 20 && v < 1000)) { toast("Enter a weight like 172.4"); return; }
-    putWeight(k, r1(v)); i.blur(); toast(`Saved ${r1(v)} ${settings().wUnit}`); mountedSettingsRefresh();
+    putWeight(k, r1(v)); i.blur(); toast(`Logged ${r1(v)} ${settings().wUnit}`); render();
   },
-  wDel: el => { const k = el.dataset.k, v = weightsMap()[k]; putWeight(k, null); mountedSettingsRefresh(); toast("Weigh-in deleted", { undo: () => { putWeight(k, v); mountedSettingsRefresh(); } }); },
+  wDel: el => { const k = el.dataset.k, v = weightsMap()[k]; putWeight(k, null); render(); toast("Weigh-in deleted", { undo: () => { putWeight(k, v); render(); } }); },
   toggleTraining: () => { const d = composeDay(S.date); dayMeta(S.date, { training: !d.training, gCal: null, gPro: null }); },
   dayGoals: () => openGoalSheet(S.date),
   goalSave: () => { const c = r0(evalNum($("#gsCal").value)), p = r0(evalNum($("#gsPro").value)); if (!(c > 0)) { toast("Enter a calorie goal."); return; } dayMeta(GS.date, { gCal: c, gPro: p >= 0 ? p : settings().goalPro }); closeSheet(topSheet("goals")); toast("Goal set for this day"); },
@@ -3595,7 +3589,7 @@ const ACT = {
     const items = es.map(e => { const fd = e.foodId ? getFood(e.foodId) : null; const q = e.qty != null && num(e.qty) > 0 ? num(e.qty) : 1; return { foodId: fd ? fd.id : null, name: e.name, emoji: e.emoji, qty: q, unit: e.unit || "srv", serving: e.srv || "serving", cal: num(e.cal) / q, pro: num(e.pro) / q }; });
     openFoodEditor(null, { kind: "meal", name: `My usual ${{ morning: "breakfast", afternoon: "lunch", evening: "dinner", late: "late snack" }[sec.id]}`, emoji: es[0] ? es[0].emoji : "🍽️", serving: "1 meal", items, fav: true });
   },
-  setWUnit: el => { putSettings({ wUnit: el.dataset.v }); mountedSettingsRefresh(); },
+  setWUnit: el => { putSettings({ wUnit: el.dataset.v }); mountedSettingsRefresh(); render(); },
   trainDay: el => { const tr = trainSettings(); const d = num(el.dataset.d); const days = (tr.days || []).includes(d) ? tr.days.filter(x => x !== d) : [...(tr.days || []), d].sort(); putSettings({ train: { ...tr, days } }); mountedSettingsRefresh(); },
   aiProv: el => { LS.set(K.aiProv, el.dataset.v); refreshAI(); pushKeys({ prov: el.dataset.v }); mountedSettingsRefresh(); },
   aiSave: async el => {
@@ -3665,7 +3659,7 @@ const IN = {
   estText: el => { ADD.est.text = el.value; },
   plateRest: el => { ADD.plate.rest = el.checked; renderAddBody(true); },
   edName: el => { ED.f.name = el.value; if (!ED.f.emoji) { const b = $(".ed-emoji"); if (b) b.textContent = guessEmoji(el.value); } },
-  edServing: el => { ED.f.serving = el.value; },
+  edServing: el => { ED.f.serving = el.value; const h = $("#edPcHint"), pi = pieceInfo(ED.f); if (h && ED.f.kind !== "recipe" && ED.f.kind !== "meal") h.textContent = pi ? `You can log any number of ${pi.many}, not just whole servings.` : "For one serving, as printed on the label. Write a count, like 8 nuggets, to log by the piece."; },
   edGrams: el => { ED.f.grams = el.value; edLive(); },
   edCal: el => { ED.f.cal = el.value; edLive(); },
   edPro: el => { ED.f.pro = el.value; edLive(); },
@@ -3777,14 +3771,26 @@ document.addEventListener("touchmove", e => { if (e.touches && e.touches.length 
 document.addEventListener("wheel", e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 window.matchMedia("(min-width: 900px)").addEventListener("change", () => { mounted = null; render(); });
 
+/* Typing in a popup: keep the popup full size, and scroll the field into the top half before the keyboard arrives */
+document.addEventListener("focusin", e => {
+  const t = e.target; if (!t.matches || !t.matches("input:not([type=checkbox]),textarea") || isDesk()) return;
+  const sh = t.closest(".sheet"); if (!sh) return;
+  sh.classList.add("typing");
+  const body = t.closest(".sheet-body"); if (!body) return;
+  const r = t.getBoundingClientRect(), want = Math.min(window.innerHeight * 0.32, 220);
+  if (r.top > window.innerHeight * 0.42) body.scrollTop += r.top - want;
+  requestAnimationFrame(() => { if (window.scrollY) window.scrollTo(0, 0); });
+});
+document.addEventListener("focusout", e => {
+  const sh = e.target.closest && e.target.closest(".sheet"); if (!sh) return;
+  setTimeout(() => { if (!sh.contains(document.activeElement)) sh.classList.remove("typing"); }, 120);
+});
 /* Keep sheets above the on-screen keyboard */
 if (window.visualViewport) {
   const vv = window.visualViewport;
   const upd = () => {
     const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-    document.documentElement.style.setProperty("--kb", (kb > 60 ? kb : 0) + "px");
-    document.documentElement.style.setProperty("--vvh", vv.height + "px");
-    document.documentElement.style.setProperty("--vvt", vv.offsetTop + "px");
+    if (kb > 60) document.documentElement.style.setProperty("--kb", kb + "px");
     document.documentElement.classList.toggle("kb-open", kb > 60);
   };
   vv.addEventListener("resize", upd); vv.addEventListener("scroll", upd); upd();
@@ -4637,6 +4643,48 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .hp-k{font-weight:700;color:#fff}
 .sheet-open .toasts{top:auto!important;bottom:calc(var(--kb,0px) + 14px + env(safe-area-inset-bottom,0px))!important}
 @media (min-width: 900px){ .tcol-b .sec-h{position:static} }
+</style>
+<style id="v45">
+/* =========================================================
+   CalTrack 4.5 fixes
+   ========================================================= */
+.invis{visibility:hidden}
+/* popup headers: left / centered title / right, whatever is hidden */
+.navbar,.ls-bar{display:grid!important;grid-template-columns:minmax(64px,1fr) auto minmax(64px,1fr)!important;align-items:center;column-gap:8px}
+.navbar>:first-child,.ls-bar>:first-child{grid-column:1;justify-self:start}
+.navbar>h2,.ls-bar>h2{grid-column:2;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+.navbar>:last-child,.ls-bar>:last-child{grid-column:3;justify-self:end}
+
+/* phones: popups are full screen and stay full when the keyboard opens */
+@media (max-width: 899px){
+  .sheet{bottom:0!important;max-height:calc(100% - 44px - env(safe-area-inset-top,0px))!important}
+  .sheet.full{top:0!important;bottom:0!important;height:auto!important;max-height:none!important;padding-top:env(safe-area-inset-top,0px)!important}
+  .kb-open .sheet.full{padding-top:env(safe-area-inset-top,0px)!important}
+  .sheet.full .sheet-body{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))!important}
+  .sheet.full.typing .sheet-body{padding-bottom:calc(var(--kb,340px) + 60px)!important}
+  .sheet.small.full{border-radius:0}
+  .welcome{padding-top:24px}
+}
+.sheet-open .toasts{bottom:calc(18px + env(safe-area-inset-bottom,0px))!important}
+.kb-open.sheet-open .toasts{bottom:auto!important;top:calc(env(safe-area-inset-top,0px) + 64px)!important}
+
+/* desktop: the title column has a fixed width, so the week strip never moves */
+@media (min-width: 900px){
+  .t-head{grid-template-columns:280px minmax(0,1fr) 190px}
+  .t-head .t-title{min-width:0;overflow:hidden}
+  .t-head .t-title h1,.t-head .t-title .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .t-head .top-actions{justify-content:flex-end}
+}
+
+/* weight in History */
+.seg.mini{width:96px}.seg.mini button{height:28px;font-size:12.5px}
+.w-log{display:flex;gap:8px;align-items:center;margin:8px 0 10px}
+.w-log input{flex:1;min-width:0;height:44px;border:0;border-radius:14px;background:var(--fill);padding:0 14px;font-weight:600;color:var(--text);outline:none}
+.w-log .unit{color:var(--text2);font-weight:600}
+.w-recent{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.w-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 4px 0 10px;border-radius:999px;background:var(--fill);font-size:12.5px;color:var(--text2)}
+.w-chip b{color:var(--text)}
+.w-chip button{width:22px;height:22px;border-radius:50%;border:0;background:transparent;color:var(--text3);font-size:15px;line-height:1}
 </style>
 </body>
 </html>
