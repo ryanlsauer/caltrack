@@ -432,7 +432,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "4.6";
+const APP_VERSION = "4.7";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1089,6 +1089,7 @@ async function boot() {
   if (pre) S.server = { settings: pre.settings || null, settingsExists: pre.settings ? true : null, foods: pre.foods || {}, days: pre.days || {}, weights: pre.weights || {} };
   paintIcons(); render(); registerSW();
   setTimeout(hideSplash, 6000);
+  setTimeout(() => { if (!("BarcodeDetector" in window) && navigator.onLine) { const go = () => loadZXing().catch(() => {}); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 2000); } }, 4000);
   if (useLocal) { startLocal(); setTimeout(hideSplash, 350); return; }
   connectFirebase(cfg);
 }
@@ -1803,8 +1804,8 @@ function logHTML(d, k) {
   }
   const now = Date.now();
   let body = "";
-  SECTIONS.forEach(s => {
-    const es = d.entries.filter(e => sectionOf(e.t).id === s.id).sort((a, b) => num(a.t) - num(b.t));
+  SECTIONS.slice().reverse().forEach(s => {
+    const es = d.entries.filter(e => sectionOf(e.t).id === s.id).sort((a, b) => num(b.t) - num(a.t));
     if (!es.length) {
       const pe = prev.entries.filter(e => sectionOf(e.t).id === s.id);
       if (k === t && s.id === nowSec && pe.length) body += `<div class="sec"><div class="sec-h"><span>${s.name}</span></div><button class="repeat inline" data-act="repeatSec" data-sec="${s.id}">Repeat yesterday’s ${s.name.toLowerCase()} · ${fmt(pe.reduce((a, e) => a + num(e.cal), 0))} cal</button></div>`;
@@ -2412,12 +2413,12 @@ function zxReader(hard) {
   const k = hard ? "h" : "f"; if (zxR[k]) return zxR[k];
   const hints = new Map();
   if (hard) hints.set(Z.DecodeHintType.TRY_HARDER, true);
-  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128]);
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_E]);
   const r = new Z.MultiFormatReader(); r.setHints(hints); return (zxR[k] = r);
 }
-function zxingCanvas(cv, hard) {
+function zxingCanvas(cv, hard, globalBin) {
   const Z = window.ZXing, r = zxReader(hard); if (!r) return null;
-  try { const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv))); const res = r.decodeWithState ? r.decodeWithState(bmp) : r.decode(bmp); return res ? res.getText() : null; }
+  try { const src = new Z.HTMLCanvasElementLuminanceSource(cv); const bmp = new Z.BinaryBitmap(globalBin && Z.GlobalHistogramBinarizer ? new Z.GlobalHistogramBinarizer(src) : new Z.HybridBinarizer(src)); const res = r.decodeWithState ? r.decodeWithState(bmp) : r.decode(bmp); return res ? res.getText() : null; }
   catch { return null; }
   finally { try { r.reset && r.reset(); } catch {} }
 }
@@ -2485,7 +2486,7 @@ function camLive() { return CAM.stream && CAM.stream.getVideoTracks().some(t => 
 async function getCamStream() {
   clearTimeout(CAM.timer);
   if (camLive()) return CAM.stream;
-  CAM.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  CAM.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
   return CAM.stream;
 }
 function releaseCam(now) {
@@ -2505,8 +2506,8 @@ async function startCam(root, onCode, opts = {}) {
   try { const caps = ctl.track.getCapabilities ? ctl.track.getCapabilities() : {}; if (caps.focusMode && caps.focusMode.includes("continuous")) await ctl.track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); if (caps.torch && torchBtn) torchBtn.classList.remove("hidden"); } catch {}
   v.srcObject = ctl.stream; try { await v.play(); } catch {}
   let detector = null;
-  if ("BarcodeDetector" in window) { try { const sup = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : []; const want = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"].filter(x => !sup.length || sup.includes(x)); if (want.length) detector = new BarcodeDetector({ formats: want }); } catch {} }
-  if (!detector) { try { await loadZXing(); } catch { if (msg) msg.textContent = "The scanner couldn’t load. Take a photo instead."; return ctl; } }
+  if ("BarcodeDetector" in window) { try { const sup = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : []; const want = ["ean_13", "ean_8", "upc_a", "upc_e"].filter(x => !sup.length || sup.includes(x)); if (want.length) detector = new BarcodeDetector({ formats: want }); } catch {} }
+  if (!detector && !window.ZXing) { if (msg) msg.textContent = "Getting the scanner ready…"; try { await loadZXing(); } catch { if (msg) msg.textContent = "The scanner couldn’t load. Check your connection, or type the barcode."; return ctl; } }
   const idle = opts.idleMsg || "Line the barcode up in the box";
   if (msg) msg.textContent = idle;
   const cv = document.createElement("canvas"), ctx = cv.getContext("2d", { willReadFrequently: true });
@@ -2529,9 +2530,10 @@ async function startCam(root, onCode, opts = {}) {
         if (detector) { const r = await detector.detect(v); if (r && r[0]) raw = r[0].rawValue; }
         else {
           const w = v.videoWidth, hh = v.videoHeight, cw = Math.round(w * 0.86), ch = Math.round(hh * 0.42);
-          cv.width = Math.min(cw, opts.continuous ? 640 : 820); cv.height = Math.round(cv.width * ch / cw);
+          cv.width = Math.min(cw, 720); cv.height = Math.round(cv.width * ch / cw);
           ctx.drawImage(v, (w - cw) / 2, (hh - ch) / 2, cw, ch, 0, 0, cv.width, cv.height);
-          raw = zxingCanvas(cv, false);
+          ctl.frame = (ctl.frame || 0) + 1;
+          raw = zxingCanvas(cv, false, ctl.frame % 2 === 0);
         }
       } catch {}
       ctl.busy = false; if (ctl.stopped) return;
@@ -2542,7 +2544,7 @@ async function startCam(root, onCode, opts = {}) {
       }
       if (!opts.continuous && Date.now() - ctl.t0 > 9000 && msg && !ctl.hinted) { ctl.hinted = true; msg.textContent = "Having trouble? Move a little closer and hold steady"; }
     }
-    ctl.timer = setTimeout(tick, detector ? 140 : opts.continuous ? 160 : 90);
+    ctl.timer = setTimeout(tick, detector ? 120 : 70);
   };
   tick();
   return ctl;
@@ -2566,21 +2568,26 @@ async function openScanner(onCode) {
 }
 function parseServing(s) {
   s = String(s || "").replace(/\s+/g, " ").trim();
-  const mUnit = str => {
-    const m = /(\d+(?:[.,]\d+)?)\s*(fl\.?\s*oz|g|gr|grams?|ml|mL|cl|l|oz)\b/i.exec(str); if (!m) return null;
-    let a = parseFloat(m[1].replace(",", ".")), u = m[2].toLowerCase().replace(/[\s.]/g, "");
+  const re = /(\d+(?:[.,]\d+)?)\s*(fl\.?\s*oz|grams?|gr|g|ml|cl|l|ounces?|oz)(?![a-z])\.?/gi;
+  const found = []; let m;
+  while ((m = re.exec(s))) found.push(m);
+  const conv = x => {
+    let a = parseFloat(x[1].replace(",", ".")), u = x[2].toLowerCase().replace(/[\s.]/g, "");
     if (u === "l") { a *= 1000; u = "ml"; } else if (u === "cl") { a *= 10; u = "ml"; }
-    else if (u === "floz") { a *= 29.57; u = "ml"; } else if (u === "oz") { a *= 28.35; u = "g"; }
+    else if (u === "floz") { a *= 29.57; u = "ml"; } else if (u === "oz" || u.startsWith("ounce")) { a *= 28.35; u = "g"; }
     else if (u !== "ml") u = "g";
-    return { a, u, raw: m[0] };
+    return { a, u };
   };
-  let label = s, amt = null, unit = null;
-  const paren = /\(([^)]*)\)/.exec(s);
-  if (paren) { const w = mUnit(paren[1]); if (w) { amt = w.a; unit = w.u; label = s.replace(paren[0], "").trim(); } }
-  if (amt == null) { const w = mUnit(s); if (w) { amt = w.a; unit = w.u; } }
-  label = label.replace(/[\s,]+$/, "");
-  if (!label && amt) label = `${r0(amt)} ${unit}`;
-  return { label: label || "1 serving", amt, unit };
+  let amt = null, unit = null, rest = s;
+  if (found.length) {
+    const pick = found.find(x => !/oz|ounce/i.test(x[2])) || found[0], c = conv(pick);
+    amt = c.a; unit = c.u;
+    found.forEach(x => { rest = rest.replace(x[0], " "); });
+  }
+  rest = rest.replace(/[()[\]]/g, " ").replace(/[=|]/g, " ").replace(/\b(about|approx\.?|approximately|ca\.?|around|per)\b/gi, " ").replace(/~/g, " ")
+    .replace(/\s+/g, " ").replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, "").trim();
+  const label = /[a-z]/i.test(rest) ? rest : "1 serving";
+  return { label, amt, unit };
 }
 function offToFood(p, code) {
   const n = p.nutriments || {}, sp = parseServing(p.serving_size);
@@ -2596,9 +2603,9 @@ function offToFood(p, code) {
   if (pro == null && pro100 != null && amt) pro = pro100 * amt / 100;
   if (cal == null && kcal100 != null) {
     unit = String(p.product_quantity_unit || "").toLowerCase() === "ml" ? "ml" : "g";
-    amt = 100; label = `100 ${unit}`; cal = kcal100; pro = pro100 ?? 0;
+    amt = 100; label = "1 serving"; cal = kcal100; pro = pro100 ?? 0;
   }
-  if (!label) label = amt ? `${r0(amt)} ${unit}` : "1 serving";
+  if (!label) label = "1 serving";
   if (pro == null) pro = 0;
   const brand = String(p.brands || "").split(",")[0].trim(), pn = String(p.product_name || "").trim();
   const name = (brand && !pn.toLowerCase().includes(brand.toLowerCase()) ? brand + " " + pn : pn || brand || "Scanned product").slice(0, 80);
@@ -2697,7 +2704,10 @@ async function readLabelData(file, code) {
   const o = await aiJSON(`This photo shows a food package, most likely its Nutrition Facts label. Extract the values for one serving as printed.
 Reply with only JSON: {"name":"Brand and product, or a short generic name","emoji":"one food emoji","serving":"the household serving as printed without the weight, e.g. 1 cup, 2 waffles, 1 bar","amount":240,"amountUnit":"ml","cal":10,"protein":1,"barcode":""}
 "amount" and "amountUnit" are the serving's weight or volume from the label ("g" or "ml"; convert oz to g and fl oz to ml), or null if not printed. "barcode" holds UPC/EAN digits only if visible.`, [file]);
-  const au = String((o && (o.amountUnit || o.unit)) || "g").toLowerCase() === "ml" ? "ml" : "g", amt = num(o && (o.amount ?? o.grams));
+  const sp = parseServing(o && o.serving);
+  let au = String((o && (o.amountUnit || o.unit)) || "g").toLowerCase() === "ml" ? "ml" : "g", amt = num(o && (o.amount ?? o.grams));
+  if (!(amt > 0) && sp.amt) { amt = sp.amt; au = sp.unit; }
+  if (o) o.serving = sp.label;
   return { name: String((o && o.name) || "Scanned product").slice(0, 70), emoji: firstEmoji(o && o.emoji, o && o.name), serving: String((o && o.serving) || "1 serving").slice(0, 50), grams: amt > 0 ? r1(amt) : null, wUnit: au, cal: o && o.cal != null ? r0(o.cal) : "", pro: r1(o && (o.protein ?? o.pro)), barcode: String(code || (o && o.barcode) || "").replace(/\D/g, ""), missing: !(o && o.cal != null) };
 }
 async function readLabel(file, code) {
@@ -2716,26 +2726,32 @@ async function readLabel(file, code) {
 let HAUL = null;
 async function openHaul() {
   if (ADD) closeSheet(topSheet("add"));
-  HAUL = { items: [], place: S.haulPlace || "", ctl: null };
+  loadZXing().catch(() => {});
+  HAUL = { items: [], place: S.haulPlace || "", ctl: null, typing: false };
   openSheet({
     id: "haul", cls: "tall haul-sheet",
-    html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Close</button><h2>Grocery haul</h2><button class="link" data-act="haulDone">Done</button></div></div>
-    <div class="sheet-body" id="haulBody"><div class="haul-cam">${camHTML("short")}</div>
-      <button class="row rowbtn plain haul-place" data-act="haulPlace"><span class="lbl">Where did you shop?</span><span id="haulPlaceLbl"></span><span class="chev">${IC.chevR}</span></button>
-      <div id="haulList"></div><div id="haulFoot"></div></div>`,
+    html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="haulCancel">Cancel</button><h2>Grocery haul</h2><button class="link strong" data-act="haulDone">Done</button></div></div>
+    <div class="sheet-body" id="haulBody">
+      <div class="haul-cam">${camHTML("short")}<div class="cam-last" id="camLast"></div></div>
+      <div class="haul-bar"><button class="chip" data-act="haulPlace" id="haulPlaceBtn"></button><button class="chip" data-act="haulTypeToggle">${IC.search}Type a code</button></div>
+      <div class="haul-type hidden" id="haulTypeRow"><input id="haulCode" inputmode="numeric" placeholder="Barcode digits" autocomplete="off" enterkeyhint="go"><button class="btn small" data-act="haulType">Add</button></div>
+      <div id="haulList"></div>
+    </div>
+    <div class="haul-foot" id="haulFoot"></div>`,
     onClose: () => { if (HAUL && HAUL.ctl) HAUL.ctl.stop(); HAUL = null; render(); }
   });
   renderHaul();
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || location.protocol === "file:") { const m = $("#haulBody .cam-msg"); if (m) m.textContent = "The camera isn’t available here. Type barcodes below instead."; return; }
-  const ctl = await startCam($("#haulBody .haul-cam"), code => haulAdd(code), { continuous: true, idleMsg: "Scan your first product", nextMsg: "Scan the next product" });
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || location.protocol === "file:") { const m = $("#haulBody .cam-msg"); if (m) m.textContent = "The camera isn’t available here. Type barcodes instead."; return; }
+  const ctl = await startCam($("#haulBody .haul-cam"), code => haulAdd(code), { continuous: true, idleMsg: "Point at a barcode", nextMsg: "Scan the next product" });
   if (!HAUL) { if (ctl) ctl.stop(); return; }
   HAUL.ctl = ctl;
-  if (!ctl) { const m = $("#haulBody .cam-msg"); if (m) m.textContent = "Camera access is off. Type barcodes below instead."; }
+  if (!ctl) { const m = $("#haulBody .cam-msg"); if (m) m.textContent = "Camera access is off. Type barcodes instead."; }
 }
 function haulAdd(code) {
   if (!HAUL) return;
   const c = String(code).replace(/\D/g, ""); if (!c) return;
-  if (HAUL.items.some(it => it.code === c)) { toast("Already scanned this one."); return; }
+  const dup = HAUL.items.find(it => it.code === c && it.state !== "skipped");
+  if (dup) { toast("Already scanned this one."); return; }
   const it = { id: uid(), code: c, state: "look" };
   HAUL.items.unshift(it); renderHaul(); return haulProcess(it);
 }
@@ -2755,38 +2771,41 @@ async function haulProcess(it) {
 }
 function haulSaveNew(it, pre) {
   const p = pre || it.pre;
-  const f = putFood({ id: uid(), name: p.name, emoji: p.emoji, kind: "food", serving: p.serving, grams: p.grams, cal: num(p.cal), pro: num(p.pro), place: HAUL ? HAUL.place : "", fav: false, barcode: it.code, barcodes: [], uses: 0, created: Date.now() });
+  const f = putFood({ id: uid(), name: p.name, emoji: p.emoji, kind: "food", serving: p.serving, grams: p.grams, wUnit: p.wUnit || "g", cal: num(p.cal), pro: num(p.pro), place: HAUL ? HAUL.place : "", fav: false, barcode: it.code, barcodes: [], uses: 0, created: Date.now() });
   it.state = "saved"; it.food = f.id; return f;
+}
+function haulCounts() {
+  const c = { new: 0, done: 0, need: 0, look: 0 };
+  (HAUL ? HAUL.items : []).forEach(i => { if (i.state === "new") c.new++; else if (["have", "saved", "linked"].includes(i.state)) c.done++; else if (i.state === "look") c.look++; else if (i.state !== "skipped") c.need++; });
+  return c;
 }
 function renderHaul() {
   if (!HAUL) return;
   const pl = HAUL.place ? placeOf({ place: HAUL.place }) : null;
-  setHTML($("#haulPlaceLbl"), pl ? `<span class="ptag pt-${pl.type}">${ptype(pl.type) ? ptype(pl.type).em : ""} ${esc(pl.name)}</span>` : `<span class="muted">Optional</span>`);
+  setHTML($("#haulPlaceBtn"), pl ? `${ptype(pl.type) ? ptype(pl.type).em : "🛒"} ${esc(pl.name)}` : `🛒 Which store?`);
+  const status = it => ({ look: ["", "Looking up"], have: ["good", "Already saved"], saved: ["good", "Saved"], linked: ["good", "Linked"], skipped: ["", "Removed"], match: ["warn", "Is it one of yours?"], new: ["new", "New, saves on Done"], incomplete: ["warn", "Needs numbers"], unknown: ["warn", "Not found"], slow: ["warn", "No answer"] })[it.state] || ["", ""];
+  const last = HAUL.items[0];
+  if (last) { const [c, l] = status(last), f = last.food ? getFood(last.food) : null; setHTML($("#camLast"), `<span class="cl-dot ${c}"></span><span class="cl-name">${esc(f && ["have", "saved", "linked"].includes(last.state) ? f.name : last.pre ? last.pre.name : "Barcode " + last.code)}</span><span class="cl-st">${l}</span>`); $("#camLast").classList.add("on"); }
   const card = it => {
-    const nm = it.pre ? it.pre.name : `Barcode ${it.code}`, f = it.food ? getFood(it.food) : null;
-    const nums = it.pre && it.pre.cal !== "" ? `${esc(it.pre.serving)} · ${fmt(it.pre.cal)} cal · ${fmtG(it.pre.pro)} protein` : "";
-    let body = "", tag = "";
-    if (it.state === "look") { tag = `<span class="spinner sm"></span>`; body = `<p class="muted" data-look="${it.id}">Looking it up…</p>`; }
-    else if (it.state === "slow") { tag = `<span class="hs warn">No answer</span>`; body = `<p class="muted">${it.err === "overloaded" ? "The food database is busy right now." : "The food database didn’t answer in time. Your connection may be slow."}</p><div class="btn-row"><button class="btn small primary" data-act="haulRetry" data-it="${it.id}">Try again</button><button class="btn small" data-act="haulEdit" data-it="${it.id}">Enter it myself</button><button class="btn small" data-act="haulLinkPick" data-it="${it.id}">It’s a food I have</button><button class="btn small" data-act="haulSkip" data-it="${it.id}">Skip</button></div>`; }
-    else if (it.state === "have") { tag = `<span class="hs good">In your library</span>`; body = `<p class="muted">Already saved as <b>${esc(f ? f.name : "a food")}</b>.</p>`; }
-    else if (it.state === "saved") { tag = `<span class="hs good">Saved</span>`; body = f ? `<p class="muted">Saved as <b>${esc(f.name)}</b>.</p>` : ""; }
-    else if (it.state === "linked") { tag = `<span class="hs good">Linked</span>`; body = `<p class="muted">Barcode added to <b>${esc(f ? f.name : "your food")}</b>.</p>`; }
-    else if (it.state === "skipped") { tag = `<span class="hs">Skipped</span>`; }
-    else if (it.state === "match") { tag = `<span class="hs warn">Check</span>`; body = matchCardHTML(it.pre, it.matches, "haulLink").replace(/data-act="haulLink"/g, `data-act="haulLink" data-it="${it.id}"`) + `<div class="btn-row"><button class="btn small" data-act="haulNew" data-it="${it.id}">No, it’s new</button><button class="btn small" data-act="haulSkip" data-it="${it.id}">Skip</button></div>`; }
-    else if (it.state === "new") { tag = `<span class="hs new">New</span>`; body = `<div class="btn-row"><button class="btn small primary" data-act="haulSave" data-it="${it.id}">Save</button><button class="btn small" data-act="haulEdit" data-it="${it.id}">Edit first</button><button class="btn small" data-act="haulLinkPick" data-it="${it.id}">It’s a food I have</button><button class="btn small" data-act="haulSkip" data-it="${it.id}">Skip</button></div>`; }
-    else if (it.state === "incomplete") { tag = `<span class="hs warn">Needs numbers</span>`; body = `<p class="muted">Open Food Facts has this product but no calories.</p><div class="btn-row"><button class="btn small primary" data-act="haulEdit" data-it="${it.id}">Add the numbers</button><button class="btn small" data-act="haulLinkPick" data-it="${it.id}">It’s a food I have</button><button class="btn small" data-act="haulSkip" data-it="${it.id}">Skip</button></div>`; }
-    else if (it.state === "unknown") { tag = `<span class="hs warn">Not found</span>`; body = `<p class="muted">This barcode isn’t in Open Food Facts.</p><div class="btn-row">${S.ai ? `<button class="btn small primary" data-act="haulLabel" data-it="${it.id}">${IC.camera}Read the label</button>` : ""}<button class="btn small" data-act="haulEdit" data-it="${it.id}">Enter it myself</button><button class="btn small" data-act="haulLinkPick" data-it="${it.id}">It’s a food I have</button><button class="btn small" data-act="haulSkip" data-it="${it.id}">Skip</button></div>`; }
-    return `<div class="haul-item ${it.state}"><div class="hi-top"><span class="em">${esc(it.pre ? it.pre.emoji : f ? f.emoji : "🛒")}</span><div class="f-main"><div class="f-name">${esc(f && ["have", "saved", "linked"].includes(it.state) ? f.name : nm)}</div>${nums && !["have", "saved", "linked", "skipped"].includes(it.state) ? `<div class="f-sub">${nums}</div>` : ""}</div>${tag}</div>${body}</div>`;
+    const f = it.food ? getFood(it.food) : null, [cls, lbl] = status(it);
+    const nm = f && ["have", "saved", "linked"].includes(it.state) ? f.name : it.pre ? it.pre.name : `Barcode ${it.code}`;
+    const p = it.pre, nums = p && p.cal !== "" ? `${esc(p.serving)}${p.grams ? ` (${r1(p.grams)} ${p.wUnit === "ml" ? "mL" : "g"})` : ""} · ${fmt(p.cal)} cal · ${fmtG(p.pro)} protein` : f ? `${esc(f.serving || "1 serving")} · ${fmt(f.cal)} cal · ${fmtG(f.pro)} protein` : "";
+    let acts = "";
+    if (it.state === "look") acts = "";
+    else if (it.state === "match") acts = matchCardHTML(it.pre, it.matches, "haulLink").replace(/data-act="haulLink"/g, `data-act="haulLink" data-it="${it.id}"`) + `<div class="hi-acts"><button class="btn small" data-act="haulNew" data-it="${it.id}">No, it’s new</button><button class="link" data-act="haulSkip" data-it="${it.id}">Remove</button></div>`;
+    else if (it.state === "new") acts = `<div class="hi-acts"><button class="btn small" data-act="haulEdit" data-it="${it.id}">Edit</button><button class="btn small" data-act="haulLinkPick" data-it="${it.id}">It’s one I have</button><button class="link" data-act="haulSkip" data-it="${it.id}">Remove</button></div>`;
+    else if (it.state === "incomplete") acts = `<p class="muted">Open Food Facts has no calories for this one.</p><div class="hi-acts"><button class="btn small primary" data-act="haulEdit" data-it="${it.id}">Add the numbers</button><button class="btn small" data-act="haulLinkPick" data-it="${it.id}">It’s one I have</button><button class="link" data-act="haulSkip" data-it="${it.id}">Remove</button></div>`;
+    else if (it.state === "unknown") acts = `<p class="muted">This barcode isn’t in Open Food Facts.</p><div class="hi-acts">${S.ai ? `<button class="btn small primary" data-act="haulLabel" data-it="${it.id}">${IC.camera}Read the label</button>` : ""}<button class="btn small" data-act="haulEdit" data-it="${it.id}">Enter it</button><button class="btn small" data-act="haulLinkPick" data-it="${it.id}">It’s one I have</button><button class="link" data-act="haulSkip" data-it="${it.id}">Remove</button></div>`;
+    else if (it.state === "slow") acts = `<p class="muted">The food database didn’t answer in time.</p><div class="hi-acts"><button class="btn small primary" data-act="haulRetry" data-it="${it.id}">Try again</button><button class="btn small" data-act="haulEdit" data-it="${it.id}">Enter it</button><button class="link" data-act="haulSkip" data-it="${it.id}">Remove</button></div>`;
+    return `<div class="haul-item ${it.state}"><div class="hi-top"><span class="em">${esc(f ? f.emoji : it.pre ? it.pre.emoji : "🛒")}</span><div class="f-main"><div class="f-name">${esc(nm)}</div>${nums ? `<div class="f-sub">${nums}</div>` : ""}</div>${it.state === "look" ? `<span class="spinner sm"></span>` : `<span class="hs ${cls}">${lbl}</span>`}</div>${it.state === "look" ? `<p class="muted" data-look="${it.id}">Looking it up…</p>` : acts}</div>`;
   };
-  const items = HAUL.items;
-  setHTML($("#haulList"), items.length ? `<div class="list-h">${items.length} scanned</div>${items.map(card).join("")}` : `<p class="hint center">Scan products one after another. Each one is checked against your library first, so nothing gets saved twice.</p>`);
-  const pending = items.filter(i => i.state === "new").length, done = items.filter(i => ["saved", "linked", "have"].includes(i.state)).length;
-  setHTML($("#haulFoot"), `<div class="haul-type"><input id="haulCode" inputmode="numeric" placeholder="Or type a barcode" autocomplete="off" enterkeyhint="go"><button class="btn small" data-act="haulType">Add</button></div>
-    ${pending ? `<button class="btn primary block" data-act="haulSaveAll">Save all ${pending} new item${pending === 1 ? "" : "s"}</button>` : ""}
-    ${done ? `<p class="hint center">${done} item${done === 1 ? "" : "s"} ready to log from your library.</p>` : ""}`);
-  paintIcons($("#haulBody"));
+  const items = HAUL.items.filter(i => i.state !== "skipped");
+  setHTML($("#haulList"), items.length ? items.map(card).join("") : `<div class="haul-empty"><b>Scan your groceries one after another.</b><span>Each product is checked against your library first, so nothing gets saved twice. New ones save when you tap Done.</span></div>`);
+  const c = haulCounts();
+  const parts = [c.new ? `${c.new} new` : "", c.done ? `${c.done} ready` : "", c.need ? `${c.need} need${c.need === 1 ? "s" : ""} you` : "", c.look ? `${c.look} looking up` : ""].filter(Boolean);
+  setHTML($("#haulFoot"), `<div class="hf-sum">${parts.length ? parts.join(" · ") : "Nothing scanned yet"}</div><button class="btn primary" data-act="haulDone" ${HAUL.items.length ? "" : "disabled"}>${c.new ? `Save ${c.new} and finish` : "Finish"}</button>`);
+  paintIcons($("#haulBody")); paintIcons($("#haulFoot"));
 }
-
 /* =========================================================
    Food editor
    ========================================================= */
@@ -3393,11 +3412,29 @@ const ACT = {
 
   /* grocery haul */
   openHaul: () => openHaul(),
-  haulDone: () => closeSheet(topSheet("haul")),
+  haulDone: async () => {
+    if (!HAUL) return;
+    const news = HAUL.items.filter(i => i.state === "new"); news.forEach(it => haulSaveNew(it));
+    const c = haulCounts();
+    if (c.need || c.look) {
+      renderHaul();
+      const ok = await confirmSheet(`${c.need + c.look} item${c.need + c.look === 1 ? "" : "s"} still need${c.need + c.look === 1 ? "s" : ""} you`, `${news.length ? `Saved ${news.length} new item${news.length === 1 ? "" : "s"}. ` : ""}The rest weren’t saved because CalTrack wasn’t sure what they are.`, "Finish without them", false);
+      if (!ok) return;
+    }
+    closeSheet(topSheet("haul"));
+    if (news.length) toast(`Saved ${news.length} new item${news.length === 1 ? "" : "s"} to your library`);
+  },
+  haulCancel: async () => {
+    if (!HAUL) return;
+    const c = haulCounts();
+    if (c.new && !(await confirmSheet("Leave without saving?", `${c.new} new item${c.new === 1 ? "" : "s"} won’t be saved.`, "Leave", true))) return;
+    closeSheet(topSheet("haul"));
+  },
+  haulTypeToggle: () => { const r = $("#haulTypeRow"); if (!r) return; r.classList.toggle("hidden"); if (!r.classList.contains("hidden")) $("#haulCode").focus(); },
   haulPlace: () => openPlacePicker(HAUL ? HAUL.place : "", n => { if (!HAUL) return; HAUL.place = n; S.haulPlace = n; if (n && !placeTypeOf(n)) ensurePlaces([{ name: n, type: "store" }]); renderHaul(); }),
   haulType: () => { const i = $("#haulCode"); const raw = (i && i.value || "").replace(/\D/g, ""); if (raw.length < 6) { toast("Enter the full barcode number."); return; } haulAdd(normalizeCode(raw) || raw); i.value = ""; },
   haulRetry: el => { const it = HAUL && HAUL.items.find(x => x.id === el.dataset.it); if (it) haulProcess(it); },
-  haulSkip: el => { const it = HAUL && HAUL.items.find(x => x.id === el.dataset.it); if (it) { it.state = "skipped"; renderHaul(); } },
+  haulSkip: el => { const it = HAUL && HAUL.items.find(x => x.id === el.dataset.it); if (it) { const was = it.state; it.state = "skipped"; renderHaul(); toast("Removed from this haul", { undo: () => { it.state = was; renderHaul(); } }); } },
   haulNew: el => { const it = HAUL && HAUL.items.find(x => x.id === el.dataset.it); if (it) { it.state = it.pre && it.pre.missing ? "incomplete" : "new"; renderHaul(); } },
   haulSave: el => { const it = HAUL && HAUL.items.find(x => x.id === el.dataset.it); if (!it) return; const f = haulSaveNew(it); toast(`Saved ${f.name}`); renderHaul(); },
   haulSaveAll: () => { if (!HAUL) return; const list = HAUL.items.filter(i => i.state === "new"); list.forEach(it => haulSaveNew(it)); toast(`Saved ${list.length} item${list.length === 1 ? "" : "s"} to your library`); renderHaul(); },
@@ -3448,7 +3485,7 @@ const ACT = {
   planAte: el => { const t = todayKey(), d = composeDay(t), it = d.plan.find(x => x.id === el.dataset.id); if (!it) return; dayMeta(t, { plan: d.plan.filter(x => x.id !== it.id) }); planToLog(it, t); },
   planLogAll: () => { const t = todayKey(), d = composeDay(t), items = d.plan; if (!items.length) return; dayMeta(t, { plan: null }); items.forEach((it, i) => planToLog(it, t, true, i)); toast(`Logged ${items.length} planned item${items.length === 1 ? "" : "s"}`); },
   addToday: () => { ADD.date = todayKey(); S.date = ADD.date; renderAddTop(); render(); toast("Now logging to today"); },
-  addTab: el => { ADD.tab = el.dataset.t; ADD.expanded = null; renderAddTop(); renderAddBody(); $("#addBody").scrollTop = 0; },
+  addTab: el => { if (el.dataset.t === "scan") { loadZXing().catch(() => {}); } ADD.tab = el.dataset.t; ADD.expanded = null; renderAddTop(); renderAddBody(); $("#addBody").scrollTop = 0; },
   addFilter: el => { ADD.filter = el.dataset.v; ADD.expanded = null; renderAddBody(true); },
   favAll: () => { ADD.favAll = !ADD.favAll; renderAddBody(true); },
   addExpand: el => { const id = el.dataset.id; if (ADD.expanded === id) ADD.expanded = null; else { const f = getFood(id); if (!f) return; const q = f.kind === "meal" ? { qty: 1, unit: "srv" } : defaultQty(f); ADD.expanded = id; ADD.qty = q.qty; ADD.unit = q.unit; } renderAddBody(true); },
@@ -4756,6 +4793,35 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .lg-note{font-size:13px;font-weight:600;color:var(--accent);text-align:center;margin-bottom:-4px}
 .fridge-status .rowbtn .lbl{line-height:1.35}
 .fridge-status .em{width:32px;height:32px;font-size:17px}
+</style>
+<style id="v47">
+/* grocery haul */
+.haul-sheet{display:flex;flex-direction:column}
+.haul-sheet .sheet-body{flex:1;min-height:0;padding-bottom:16px!important}
+.haul-cam{position:relative}
+.haul-cam .cam.short{aspect-ratio:4/3;max-height:42vh;border-radius:24px}
+.cam-last{position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:14px;background:rgba(16,15,32,.78);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font-size:13.5px;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .3s var(--ease)}
+.cam-last.on{opacity:1;transform:none}
+.cl-dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.5);flex:none}
+.cl-dot.good{background:#3DDC97}.cl-dot.warn{background:#F2B84B}.cl-dot.new{background:#A196FF}
+.cl-name{flex:1;min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-st{font-weight:600;color:rgba(255,255,255,.7);white-space:nowrap}
+.haul-cam .cam-msg{bottom:auto;top:12px}
+.haul-bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.haul-bar .chip{height:36px}
+.haul-bar .chip svg{width:15px;height:15px}
+.haul-type{margin:0 0 12px}
+.haul-item .hi-top .f-main{min-width:0}
+.haul-item .f-sub{white-space:normal}
+.hi-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.hi-acts .link{padding:6px 4px;font-size:14px;color:var(--text2)}
+.haul-item.new{border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+.haul-empty{display:flex;flex-direction:column;gap:4px;text-align:center;padding:18px 12px;color:var(--text2);font-size:14px}
+.haul-empty b{color:var(--text);font-size:15px}
+.haul-foot{flex:none;display:flex;align-items:center;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--sep);background:var(--sheet)}
+.hf-sum{flex:1;min-width:0;font-size:13.5px;font-weight:600;color:var(--text2)}
+.haul-foot .btn{flex:none}
+.link.strong{font-weight:700}
 </style>
 </body>
 </html>
