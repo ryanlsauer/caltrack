@@ -432,7 +432,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "4.7";
+const APP_VERSION = "4.8";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -502,7 +502,7 @@ const MEALS = [
 ];
 const mealName = id => (MEALS.find(m => m.id === id) || MEALS[3]).name;
 const mealForNow = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; if (h >= 4 && h < 10.75) return "breakfast"; if (h < 15) return "lunch"; if (h >= 17 && h < 21.5) return "dinner"; return "snack"; };
-const DEFAULTS = { goalCal: 2200, goalPro: 150, calMode: "atleast", tol: 10, wUnit: "lb", tags: ["Dining hall", "Home", "Restaurant", "On the go"], train: null };
+const DEFAULTS = { goalCal: 2200, goalPro: 150, calMode: "atleast", tol: 10, wUnit: "lb", waterOn: true, waterGoal: 3000, bottleMl: 1000, cupMl: 240, sipMl: 30, tags: ["Dining hall", "Home", "Restaurant", "On the go"], train: null };
 const EMOJI_SETS = [
   ["Meals", "🍳 🥞 🧇 🥓 🥚 🍞 🥯 🥐 🥖 🫓 🥪 🌮 🌯 🫔 🥙 🧆 🍔 🍟 🌭 🍕 🥗 🍝 🍜 🍲 🍛 🍚 🍙 🍘 🍣 🍱 🥟 🥠 🍤 🍗 🍖 🥩 🐟 🦐 🦀 🥘 🫕 🥫 🍿 🧂 🥡"],
   ["Produce", "🍎 🍏 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🫒 🥑 🥦 🥬 🥒 🌶️ 🫑 🌽 🥕 🧄 🧅 🥔 🍠 🫘 🥜 🌰 🍄"],
@@ -602,34 +602,34 @@ function stadiumPath(x, y, w, h) {
   return `M${f(cx)} ${f(y)}H${f(x + w - r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + w - r)} ${f(y + h)}H${f(x + r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + r)} ${f(y)}Z`;
 }
 function ringSVG(size, calF, proF, o = {}) {
-  const W = size, H = Math.round(size * (o.ratio || 0.64) * 100) / 100;
-  const sw = o.sw ?? H * 0.13, gap = o.gap ?? sw * 0.35, i1 = sw / 2, i2 = i1 + sw + gap;
-  const pC = stadiumPath(i1, i1, W - 2 * i1, H - 2 * i1), pP = stadiumPath(i2, i2, W - 2 * i2, H - 2 * i2);
+  const W = size, H = Math.round(size * (o.ratio || 0.64) * 100) / 100, hasW = o.water !== undefined && o.water !== null;
+  const sw = o.sw ?? H * 0.13, gap = o.gap ?? sw * 0.35;
+  const ins = [sw / 2, sw / 2 + sw + gap, sw / 2 + 2 * (sw + gap)].slice(0, hasW ? 3 : 2);
+  const keys = ["c", "p", "w"].slice(0, ins.length), fr = { c: calF, p: proF, w: o.water };
+  const paths = ins.map(i => stadiumPath(i, i, W - 2 * i, H - 2 * i));
   const seg = (dd, cls, f, kind) => {
     const a = kind === "ovr" ? clamp(f - 1, 0, 1) * 100 : clamp(f, 0, 1) * 100;
     return `<path class="${kind} ${cls}" d="${dd}" pathLength="100" stroke-width="${sw}" stroke-dasharray="${o.zero ? 0 : a} 100" opacity="${!o.zero && a > 0.3 ? 1 : 0}"/>`;
   };
+  const last = ins[ins.length - 1];
   let under = "", over = "";
   if (o.detail) {
-    const mid = i1 + sw / 2 + gap / 2, edgeO = 0.6, edgeI = i2 + sw / 2 + 0.6;
+    const edgeO = 0.6, edgeI = last + sw / 2 + 0.6;
     under += `<path class="infield" d="${stadiumPath(edgeI, edgeI, W - 2 * edgeI, H - 2 * edgeI)}"/>`;
     const fx = edgeI + (H - 2 * edgeI) / 2, fw = W - 2 * fx;
     under += `<path class="field" d="M${fx} ${edgeI + 7}H${fx + fw}M${fx} ${H - edgeI - 7}H${fx + fw}"/>`;
     over += `<path class="tline" d="${stadiumPath(edgeO, edgeO, W - 2 * edgeO, H - 2 * edgeO)}"/>`;
-    over += `<path class="tline" d="${stadiumPath(mid, mid, W - 2 * mid, H - 2 * mid)}"/>`;
+    for (let k = 0; k < ins.length - 1; k++) { const mid = ins[k] + sw / 2 + gap / 2; over += `<path class="tline" d="${stadiumPath(mid, mid, W - 2 * mid, H - 2 * mid)}"/>`; }
     over += `<path class="tline" d="${stadiumPath(edgeI, edgeI, W - 2 * edgeI, H - 2 * edgeI)}"/>`;
     over += `<line class="tstart" x1="${W / 2}" y1="${edgeO}" x2="${W / 2}" y2="${edgeI}"/>`;
     const nx = W / 2 - sw * 0.55;
-    over += `<text class="lane-no" x="${nx}" y="${i1 + sw * 0.18}" text-anchor="middle" dominant-baseline="middle">1</text><text class="lane-no" x="${nx}" y="${i2 + sw * 0.18}" text-anchor="middle" dominant-baseline="middle">2</text>`;
-    const tick = (y, h) => `<line class="ttick" x1="${W / 2 + sw * 1.1}" y1="${y - h}" x2="${W / 2 + sw * 1.1}" y2="${y + h}"/>`;
-    over += tick(i1, sw * 0.22) + tick(i2, sw * 0.22);
-    under += "";
-    over = `<path class="ghost c" d="${pC}" pathLength="100" stroke-width="${sw}" stroke-dasharray="0 100" opacity="0"/><path class="ghost p" d="${pP}" pathLength="100" stroke-width="${sw}" stroke-dasharray="0 100" opacity="0"/>` + over;
+    ins.forEach((i, k) => { over += `<text class="lane-no" x="${nx}" y="${i + sw * 0.18}" text-anchor="middle" dominant-baseline="middle">${k + 1}</text>`; });
+    ins.forEach(i => { over += `<line class="ttick" x1="${W / 2 + sw * 1.1}" y1="${i - sw * 0.22}" x2="${W / 2 + sw * 1.1}" y2="${i + sw * 0.22}"/>`; });
+    over = `<path class="ghost c" d="${paths[0]}" pathLength="100" stroke-width="${sw}" stroke-dasharray="0 100" opacity="0"/><path class="ghost p" d="${paths[1]}" pathLength="100" stroke-width="${sw}" stroke-dasharray="0 100" opacity="0"/>` + over;
   }
-  const line = o.line && !o.detail ? `<line class="startline" x1="${W / 2}" y1="0" x2="${W / 2}" y2="${i2 + sw / 2 + 0.5}" stroke-width="${Math.max(1.5, sw * 0.16)}"/>` : "";
-  return `<svg class="ring track${o.anim ? " anim" : ""}${o.detail ? " detail" : ""}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${under}
-    <path class="trk c" d="${pC}" stroke-width="${sw}"/>${seg(pC, "c", calF, "val")}${seg(pC, "c", calF, "ovr")}
-    <path class="trk p" d="${pP}" stroke-width="${sw}"/>${seg(pP, "p", proF, "val")}${seg(pP, "p", proF, "ovr")}${line}${over}
+  const line = o.line && !o.detail ? `<line class="startline" x1="${W / 2}" y1="0" x2="${W / 2}" y2="${last + sw / 2 + 0.5}" stroke-width="${Math.max(1.5, sw * 0.16)}"/>` : "";
+  return `<svg class="ring track${o.anim ? " anim" : ""}${o.detail ? " detail" : ""}${hasW ? " three" : ""}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${under}
+    ${keys.map((k, n) => `<path class="trk ${k}" d="${paths[n]}" stroke-width="${sw}"/>${seg(paths[n], k, fr[k], "val")}${seg(paths[n], k, fr[k], "ovr")}`).join("")}${line}${over}
   </svg>`;
 }
 function setGhost(svg, cf, gcf, pf, gpf, on) {
@@ -641,12 +641,12 @@ function setGhost(svg, cf, gcf, pf, gpf, on) {
     el.style.strokeDasharray = `0 ${s} ${e - s} 100`; el.style.opacity = 1;
   });
 }
-function animateTrack(svg, calF, proF, ms = 950) {
+function animateTrack(svg, calF, proF, ms = 950, wF) {
   if (!svg) return;
-  const from = { c: svg._c ?? 0, p: svg._p ?? 0 }, to = { c: Math.max(0, calF || 0), p: Math.max(0, proF || 0) };
-  svg._c = to.c; svg._p = to.p;
+  const from = { c: svg._c ?? 0, p: svg._p ?? 0, w: svg._w ?? 0 }, to = { c: Math.max(0, calF || 0), p: Math.max(0, proF || 0), w: Math.max(0, wF || 0) };
+  svg._c = to.c; svg._p = to.p; svg._w = to.w;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const parts = ["c", "p"].map(k => ({ k, trk: svg.querySelector(".trk." + k), val: svg.querySelector(".val." + k), ovr: svg.querySelector(".ovr." + k), head: svg.querySelector(".head." + k) }));
+  const parts = ["c", "p", "w"].map(k => ({ k, trk: svg.querySelector(".trk." + k), val: svg.querySelector(".val." + k), ovr: svg.querySelector(".ovr." + k), head: svg.querySelector(".head." + k) }));
   parts.forEach(pt => { pt.len = pt.trk ? pt.trk.getTotalLength() : 0; });
   const draw = (k, f) => {
     const pt = parts.find(x => x.k === k); if (!pt || !pt.val) return;
@@ -662,11 +662,11 @@ function animateTrack(svg, calF, proF, ms = 950) {
     }
   };
   cancelAnimationFrame(svg._raf);
-  if (reduce || ms <= 0) { draw("c", to.c); draw("p", to.p); return; }
+  if (reduce || ms <= 0) { draw("c", to.c); draw("p", to.p); draw("w", to.w); return; }
   const t0 = performance.now();
   const step = now => {
     const t = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 3);
-    draw("c", from.c + (to.c - from.c) * e); draw("p", from.p + (to.p - from.p) * e);
+    draw("c", from.c + (to.c - from.c) * e); draw("p", from.p + (to.p - from.p) * e); draw("w", from.w + (to.w - from.w) * e);
     if (t < 1) svg._raf = requestAnimationFrame(step);
   };
   svg._raf = requestAnimationFrame(step);
@@ -733,10 +733,13 @@ function composeDay(date) {
   const base = S.server.days[date];
   let entries = entriesOf(base);
   const meta = { ...(base || {}) }; delete meta.entries;
+  const water = { ...((base && base.water) || {}) }; delete meta.water;
   for (const op of S.pend.days[date] || []) {
     if (op.t === "add") { if (!entries.some(e => e.id === op.e.id)) entries.push(op.e); }
     else if (op.t === "del") entries = entries.filter(e => e.id !== op.id);
     else if (op.t === "upd") entries = entries.map(e => (e.id === op.e.id ? op.e : e));
+    else if (op.t === "wadd") { water[op.w.id] = op.w; }
+    else if (op.t === "wdel") { delete water[op.id]; }
     else if (op.t === "meta") for (const [k, v] of Object.entries(op.patch || {})) { if (v === null) delete meta[k]; else if (k === "skip") meta.skip = { ...(meta.skip || {}), ...v }; else meta[k] = v; }
   }
   const g = goalsFor(date, meta);
@@ -749,6 +752,9 @@ function composeDay(date) {
   d.cal = r0(entries.reduce((a, e) => a + num(e.cal), 0));
   d.pro = r1(entries.reduce((a, e) => a + num(e.pro), 0));
   d.n = entries.length;
+  d.waterList = Object.values(water).filter(x => x && num(x.ml) > 0).sort((a, b) => num(b.t) - num(a.t));
+  d.water = d.waterList.reduce((a, x) => a + num(x.ml), 0);
+  d.goalWater = num(settings().waterGoal) || DEFAULTS.waterGoal;
   return d;
 }
 function storedDay(d) {
@@ -756,6 +762,7 @@ function storedDay(d) {
   if (d.explicitTraining != null) o.training = d.explicitTraining;
   if (d.gCal != null) { o.gCal = d.gCal; o.gPro = d.gPro; }
   if (d.plan && d.plan.length) o.plan = d.plan;
+  if (d.waterList && d.waterList.length) o.water = Object.fromEntries(d.waterList.map(x => [x.id, x]));
   return o;
 }
 function knownDayKeys() { return [...new Set([...Object.keys(S.server.days), ...Object.keys(S.pend.days)])].sort(); }
@@ -790,6 +797,16 @@ const addEntry = (date, e) => dayOp(date, { t: "add", e });
 const delEntry = (date, id) => dayOp(date, { t: "del", id });
 const updEntry = (date, e) => dayOp(date, { t: "upd", e });
 const dayMeta = (date, patch) => dayOp(date, { t: "meta", patch });
+const fmtWater = ml => { ml = Math.round(num(ml)); return ml >= 1000 ? `${Math.round(ml / 100) / 10} L` : `${ml} mL`; };
+const waterOn = () => settings().waterOn !== false;
+function addWater(ml, date) {
+  ml = Math.round(num(ml)); if (!(ml > 0)) return;
+  date = date || (S.view === "today" ? S.date : todayKey());
+  const w = { id: uid(), ml, t: stampFor(date) };
+  dayOp(date, { t: "wadd", w });
+  const d = composeDay(date), left = d.goalWater - d.water;
+  toast(`+${fmtWater(ml)} water${left > 0 ? `. ${fmtWater(left)} to go` : d.water - ml < d.goalWater ? ". Water goal reached!" : ""}`, { undo: () => dayOp(date, { t: "wdel", id: w.id }) });
+}
 
 async function writeDay(date) {
   const ops = (S.pend.days[date] || []).slice(), n = ops.length; if (!n) return;
@@ -915,6 +932,8 @@ function startCloud(fs, user) {
       if (op.t === "add") batch.set(ref, { entries: { [op.e.id]: clean(op.e) } }, { merge: true });
       else if (op.t === "upd") batch.set(ref, { entries: { [op.e.id]: clean(op.e) } }, { merge: true });
       else if (op.t === "del") batch.set(ref, { entries: { [op.id]: FV.delete() } }, { merge: true });
+      else if (op.t === "wadd") batch.set(ref, { water: { [op.w.id]: clean(op.w) } }, { merge: true });
+      else if (op.t === "wdel") batch.set(ref, { water: { [op.id]: FV.delete() } }, { merge: true });
       else if (op.t === "meta") { const p = {}; for (const [k, v] of Object.entries(op.patch || {})) p[k] = v === null ? FV.delete() : clean(v); batch.set(ref, p, { merge: true }); }
     }
     commit(batch.commit());
@@ -1474,7 +1493,7 @@ VIEWS.today = {
   <div class="today-grid">
     <div class="tside">
       <div class="tcol tcol-a">
-        <section class="card hero o1" id="tHero"><span class="hero-tag" id="tTag"></span><div class="hero-ring">${ringSVG(320, 0, 0, { zero: true, sw: 22, gap: 6, ratio: 0.656, detail: true })}<div class="hero-center" id="tCenter"><div class="hero-big num" id="tBig">0</div><div class="hero-lbl" id="tLbl"></div><div class="hero-pro" id="tPro"></div></div></div><div class="hero-stats" id="tStats"></div><div class="hero-plan" id="tPlanLine"></div><div class="hero-tools" id="tTools"></div></section>
+        <section class="card hero o1" id="tHero"><span class="hero-tag" id="tTag"></span><div class="hero-ring${waterOn() ? " three" : ""}">${waterOn() ? ringSVG(320, 0, 0, { zero: true, sw: 17.5, gap: 4.5, ratio: 0.7, detail: true, water: 0 }) : ringSVG(320, 0, 0, { zero: true, sw: 22, gap: 6, ratio: 0.656, detail: true })}<div class="hero-center" id="tCenter"><div class="hero-big num" id="tBig">0</div><div class="hero-lbl" id="tLbl"></div><div class="hero-pro" id="tPro"></div></div></div><div class="hero-stats" id="tStats"></div><div class="water-row" id="tWater"></div><div class="hero-plan" id="tPlanLine"></div><div class="hero-tools" id="tTools"></div></section>
         <section class="card wk o6" id="tWeekSum"></section>
       </div>
       <div class="tcol tcol-c">
@@ -1507,8 +1526,9 @@ VIEWS.today = {
     const hero = $("#tHero"), svg = hero.querySelector("svg");
     const cf = d.goalCal ? d.cal / d.goalCal : 0, pf = d.goalPro ? d.pro / d.goalPro : 0;
     const pl = planTotals(d), gcf = d.goalCal ? (d.cal + pl.cal) / d.goalCal : 0, gpf = d.goalPro ? (d.pro + pl.pro) / d.goalPro : 0;
-    if (first || !hero.dataset.init) { hero.dataset.init = "1"; requestAnimationFrame(() => requestAnimationFrame(() => animateTrack(svg, cf, pf, 1100))); }
-    else if (svg._c !== cf || svg._p !== pf) animateTrack(svg, cf, pf);
+    const wf = waterOn() && d.goalWater ? d.water / d.goalWater : undefined;
+    if (first || !hero.dataset.init) { hero.dataset.init = "1"; requestAnimationFrame(() => requestAnimationFrame(() => animateTrack(svg, cf, pf, 1100, wf))); }
+    else if (svg._c !== cf || svg._p !== pf || (wf !== undefined && svg._w !== wf)) animateTrack(svg, cf, pf, 950, wf);
     setGhost(svg, cf, gcf, pf, gpf, pl.n > 0);
     setHTML($("#tPlanLine"), pl.n && !past ? `<span class="hp-k">With your plan</span> ${d.calMode === "atleast" ? (d.goalCal - d.cal - pl.cal > 0 ? fmt(d.goalCal - d.cal - pl.cal) + " cal to go" : "calories done") : fmt(d.cal + pl.cal) + " cal"}${d.goalPro - d.pro - pl.pro > 0 ? ` · ${fmtG(d.goalPro - d.pro - pl.pro)} protein to go` : " · protein done"}` : "");
     const left = d.goalCal - d.cal, pleft = d.goalPro - d.pro;
@@ -1520,7 +1540,11 @@ VIEWS.today = {
     setHTML($("#tPro"), pleft > 0 ? `${fmtG(pleft)} protein to go` : d.goalPro > 0 ? "Protein goal hit" : "");
     const pct = v => `<span class="pct">${Math.round(v * 100)}%</span>`;
     setHTML($("#tStats"), `<div class="stat cal"><div class="k"><span class="dot"></span>Calories${pct(cf)}</div><div class="v num">${fmt(d.cal)} <small>/ ${fmt(d.goalCal)}</small></div><div class="lane-bar"><i style="width:${Math.min(100, cf * 100)}%"></i></div></div>
-      <div class="stat pro"><div class="k"><span class="dot"></span>Protein${pct(pf)}</div><div class="v num">${fmt(d.pro)} <small>/ ${fmt(d.goalPro)} g</small></div><div class="lane-bar"><i style="width:${Math.min(100, pf * 100)}%"></i></div></div>`);
+      <div class="stat pro"><div class="k"><span class="dot"></span>Protein${pct(pf)}</div><div class="v num">${fmt(d.pro)} <small>/ ${fmt(d.goalPro)} g</small></div><div class="lane-bar"><i style="width:${Math.min(100, pf * 100)}%"></i></div></div>
+      ${waterOn() ? `<button class="stat water" data-act="openWater" aria-label="Water details"><div class="k"><span class="dot"></span>Water${pct(d.goalWater ? d.water / d.goalWater : 0)}</div><div class="v num">${fmtWater(d.water).replace(/ (mL|L)$/, "")}<small> ${/L$/.test(fmtWater(d.water)) ? "L" : "mL"} / ${fmtWater(d.goalWater)}</small></div><div class="lane-bar"><i style="width:${Math.min(100, d.goalWater ? d.water / d.goalWater * 100 : 0)}%"></i></div></button>` : ""}`);
+    $("#tStats").classList.toggle("three", waterOn());
+    const st = settings();
+    setHTML($("#tWater"), waterOn() ? `<span class="wr-lbl">💧 Add water</span><button class="wbtn" data-act="addWater" data-ml="${st.sipMl}">Sip</button><button class="wbtn" data-act="addWater" data-ml="${st.cupMl}">Cup</button><button class="wbtn" data-act="addWater" data-ml="${st.bottleMl}">Bottle</button><button class="wbtn more" data-act="openWater" aria-label="More water options">${IC.dots}</button>` : "");
     const tr = trainSettings();
     setHTML($("#tTools"), `${tr.on ? `<button class="chip ${d.training ? "on" : ""}" data-act="toggleTraining" aria-pressed="${d.training}">💪 Training day</button>` : ""}<button class="chip" data-act="dayGoals">${d.custom ? "Custom goal for this day" : past ? "Adjust this day’s goal" : "Adjust today’s goal"}</button>`);
     setHTML($("#tNudge"), nudgeHTML(d));
@@ -1636,6 +1660,27 @@ function fridgeHTML(d) {
   </section>`;
 }
 let BT = null;
+let WS = null;
+function openWater() {
+  WS = { date: S.view === "today" ? S.date : todayKey() };
+  openSheet({ id: "water", cls: "small tall", html: `<div class="sheet-top"><div class="navbar"><span></span><h2>Water</h2><button class="link" data-act="closeSheet">Done</button></div></div><div class="sheet-body" id="wsBody"></div>`, refresh: renderWater, onClose: () => { WS = null; } });
+  renderWater();
+}
+function renderWater() {
+  if (!WS) return; const el = $("#wsBody"); if (!el) return;
+  const d = composeDay(WS.date), s = settings(), f = d.goalWater ? d.water / d.goalWater : 0;
+  const bottles = Math.round(d.water / num(s.bottleMl) * 10) / 10;
+  setHTML(el, `<div class="ws-hero"><b class="num">${fmtWater(d.water)}</b><span>of ${fmtWater(d.goalWater)}${num(s.bottleMl) ? ` · ${fmtQty(bottles)} of your ${fmtWater(s.bottleMl)} bottle${bottles === 1 ? "" : "s"}` : ""}</span><div class="ws-bar"><i style="width:${Math.min(100, f * 100)}%"></i></div></div>
+    <div class="ws-quick">
+      <button class="wq" data-act="addWater" data-ml="${s.sipMl}"><span>💧</span><b>Sip</b><small>${fmtWater(s.sipMl)}</small></button>
+      <button class="wq" data-act="addWater" data-ml="${s.cupMl}"><span>🥛</span><b>Cup</b><small>${fmtWater(s.cupMl)}</small></button>
+      <button class="wq" data-act="addWater" data-ml="${num(s.bottleMl) / 2}"><span>🫗</span><b>Half bottle</b><small>${fmtWater(num(s.bottleMl) / 2)}</small></button>
+      <button class="wq" data-act="addWater" data-ml="${s.bottleMl}"><span>🧴</span><b>Bottle</b><small>${fmtWater(s.bottleMl)}</small></button>
+    </div>
+    <div class="group" style="margin-top:14px"><div class="row"><span class="lbl">Other amount</span><input id="wsAmt" inputmode="decimal" placeholder="500" class="short" enterkeyhint="done"><span class="unit">mL</span><button class="btn small" data-act="wsAdd">Add</button></div></div>
+    ${d.waterList.length ? `<div class="list-h">${WS.date === todayKey() ? "Today" : esc(dateShort(WS.date))}</div><div class="group">${d.waterList.map(x => `<div class="row"><span class="lbl">${esc(fmtTime(x.t))}</span><span class="num">${fmtWater(x.ml)}</span><button class="icon-btn plain" data-act="wsDel" data-id="${esc(x.id)}" aria-label="Remove">${IC.close}</button></div>`).join("")}</div>` : `<p class="hint center">Nothing logged yet. Tap a button above each time you drink.</p>`}
+    <p class="hint">Change your goal, bottle, cup, and sip sizes in Settings.</p>`);
+}
 function openCooked(id) {
   const f = getFood(id); if (!f) return; const n = num(f.yields) || 1;
   const o = (act, em, t, s) => `<button class="opt" data-act="${act}" data-id="${esc(f.id)}"><span class="opt-ic em">${em}</span><span class="opt-t"><b>${t}</b><small>${s}</small></span><span class="chev">${IC.chevR}</span></button>`;
@@ -2003,9 +2048,9 @@ VIEWS.history = {
     $("#hTop").innerHTML = `<div class="section-title" style="margin-top:0"><h3>Top protein sources</h3><span class="aside">Last 7 days</span></div>
       <div class="group top-foods">${top.length ? top.map(a => `<div class="row"><span class="em" style="width:34px;height:34px;font-size:18px">${esc(a.emoji || "🍽️")}</span><span class="lbl">${esc(a.name)}<br><small style="color:var(--text2)">${a.n} time${a.n === 1 ? "" : "s"} · ${fmt(a.cal)} cal</small></span><b style="color:var(--pro)">${fmtG(a.pro)}</b></div>`).join("") : `<div class="row" style="color:var(--text2)">Nothing logged this week yet.</div>`}</div>`;
     // recent days
-    const recent = knownDayKeys().filter(x => x <= t).reverse().map(composeDay).filter(d => d.n).slice(0, 21);
+    const recent = knownDayKeys().filter(x => x <= t).reverse().map(composeDay).filter(d => d.n || d.water).slice(0, 21);
     $("#hList").innerHTML = `<div class="section-title" style="margin-top:0"><h3>Recent days</h3></div>
-      <div class="group daylist">${recent.length ? recent.map(d => { const ev = evalDay(d); return `<div class="row" data-act="pickDay" data-k="${d.date}"><span class="dl-date">${esc(dateShort(d.date))}</span><span class="dl-nums num"><b>${fmt(d.cal)}</b> cal · <b>${fmtG(d.pro)}</b></span>${d.date === t ? `<span class="pill">Today</span>` : ev.hit ? `<span class="pill good">Hit</span>` : `<span class="pill bad">${!ev.calOK && !ev.proOK ? "Missed" : !ev.calOK ? "Calories" : "Protein"}</span>`}</div>`; }).join("") : `<div class="row" style="color:var(--text2)">No days logged yet.</div>`}</div>`;
+      <div class="group daylist">${recent.length ? recent.map(d => { const ev = evalDay(d); return `<div class="row" data-act="pickDay" data-k="${d.date}"><span class="dl-date">${esc(dateShort(d.date))}</span><span class="dl-nums num"><b>${fmt(d.cal)}</b> cal · <b>${fmtG(d.pro)}</b>${d.water ? ` · <b class="wtr">${fmtWater(d.water)}</b>` : ""}</span>${d.date === t ? `<span class="pill">Today</span>` : ev.hit ? `<span class="pill good">Hit</span>` : `<span class="pill bad">${!ev.calOK && !ev.proOK ? "Missed" : !ev.calOK ? "Calories" : "Protein"}</span>`}</div>`; }).join("") : `<div class="row" style="color:var(--text2)">No days logged yet.</div>`}</div>`;
   }
 };
 
@@ -2038,6 +2083,16 @@ VIEWS.settings = {
       </div>
       ${(() => { const W = weightsMap(), ks = Object.keys(W).sort(); if (!ks.length) return ""; const w = W[ks[ks.length - 1]], u = s.wUnit || "lb", lb = u === "kg" ? w * 2.2046 : w; return `<div class="sug"><b>Protein from your latest weigh-in (${r1(w)} ${u})</b><span>A common target for active people is 0.7 to 1 g per pound: ${r0(lb * 0.7)} to ${r0(lb)} g a day.</span><button class="btn small" data-act="pcUse" data-v="${r0(lb * 0.8)}">Use ${r0(lb * 0.8)} g</button></div>`; })()}
       <p class="hint">${modeText}, and protein reaches its goal. Changes apply from today, and you can choose to apply them to past days too.</p>
+    </section>
+    <section class="set-sec"><h3>Water</h3>
+      <div class="group">
+        <label class="row"><span class="lbl">Track water</span><input type="checkbox" class="toggle" data-in="waterOn" ${s.waterOn !== false ? "checked" : ""}></label>
+        ${s.waterOn !== false ? `<div class="row"><span class="lbl">Daily goal</span><input data-ch="waterGoal" inputmode="numeric" value="${num(s.waterGoal) || 3000}" class="short"><span class="unit">mL</span></div>
+        <div class="row"><span class="lbl">My bottle</span><input data-ch="bottleMl" inputmode="numeric" value="${num(s.bottleMl) || 1000}" class="short"><span class="unit">mL</span></div>
+        <div class="row"><span class="lbl">A cup</span><input data-ch="cupMl" inputmode="numeric" value="${num(s.cupMl) || 240}" class="short"><span class="unit">mL</span></div>
+        <div class="row"><span class="lbl">A sip</span><input data-ch="sipMl" inputmode="numeric" value="${num(s.sipMl) || 30}" class="short"><span class="unit">mL</span></div>` : ""}
+      </div>
+      <p class="hint">${s.waterOn !== false ? `Water is the third lane on your track. ${fmtWater(num(s.waterGoal) || 3000)} is ${fmtQty(Math.round((num(s.waterGoal) || 3000) / (num(s.bottleMl) || 1000) * 10) / 10)} of your bottles. It doesn’t affect whether a day counts as a hit.` : "Turn this on to add a water lane to your track."}</p>
     </section>
     <section class="set-sec"><h3>Training days</h3>
       <div class="group">
@@ -3265,8 +3320,8 @@ function impRun() {
 const csvCell = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const toCSV = rows => rows.map(r => r.map(csvCell).join(",")).join("\n");
 function exportTotals() {
-  const W = weightsMap(), rows = [["Date", "Calories", "Protein (g)", "Calorie goal", "Protein goal (g)", "Goal type", "Hit", "Training day", "Weight"]];
-  [...new Set([...knownDayKeys(), ...Object.keys(W)])].sort().map(composeDay).filter(d => d.n || W[d.date] != null).forEach(d => { const ev = evalDay(d); rows.push([d.date, d.n ? d.cal : "", d.n ? d.pro : "", d.goalCal, d.goalPro, d.calMode, d.n ? (ev.hit ? "Yes" : "No") : "", d.training ? "Yes" : "", W[d.date] ?? ""]); });
+  const W = weightsMap(), rows = [["Date", "Calories", "Protein (g)", "Water (mL)", "Calorie goal", "Protein goal (g)", "Goal type", "Hit", "Training day", "Weight"]];
+  [...new Set([...knownDayKeys(), ...Object.keys(W)])].sort().map(composeDay).filter(d => d.n || W[d.date] != null).forEach(d => { const ev = evalDay(d); rows.push([d.date, d.n ? d.cal : "", d.n ? d.pro : "", d.water || "", d.goalCal, d.goalPro, d.calMode, d.n ? (ev.hit ? "Yes" : "No") : "", d.training ? "Yes" : "", W[d.date] ?? ""]); });
   saveFile(`caltrack-daily-totals-${todayKey()}.csv`, toCSV(rows));
 }
 function exportLog() {
@@ -3399,6 +3454,11 @@ const ACT = {
   },
   openBatch: el => openBatch(el.dataset.id),
   btAdj: el => { const f = getFood(BT && BT.id), b = batchOf(f); if (!b) return; const left = Math.max(0, num(b.left) + num(el.dataset.d)); putFood({ ...f, batch: { ...b, left, total: Math.max(num(b.total), left) } }); renderBatch(); toast(num(el.dataset.d) < 0 ? `Threw out a portion. ${fmtQty(left)} left.` : `Added a portion. ${fmtQty(left)} left.`); },
+  addWater: el => { addWater(num(el.dataset.ml), WS ? WS.date : undefined); },
+  openWater: () => openWater(),
+  wsAdd: () => { const i = $("#wsAmt"), v = evalNum(i ? i.value : ""); if (!(v > 0 && v < 5000)) { toast("Enter an amount in mL, like 500."); return; } addWater(v, WS ? WS.date : undefined); i.value = ""; i.blur(); },
+  wsDel: el => { const dt = WS ? WS.date : todayKey(), x = composeDay(dt).waterList.find(w => w.id === el.dataset.id); dayOp(dt, { t: "wdel", id: el.dataset.id }); if (x) toast(`Removed ${fmtWater(x.ml)}`, { undo: () => dayOp(dt, { t: "wadd", w: x }) }); },
+  waterOnT: () => {},
   cookFridge: el => { const f = getFood(el.dataset.id); closeSheet(topSheet("cooked")); if (!f) return; const n = num(f.yields) || 1; putFood({ ...f, batch: { id: uid(), made: todayKey(), total: n, left: n } }); toast(`${fmtQty(n)} portions of ${f.name} are in your fridge.`); },
   cookEat: el => { const f = getFood(el.dataset.id); closeSheet(topSheet("cooked")); if (!f) return; const n = num(f.yields) || 1; const nf = putFood({ ...f, batch: { id: uid(), made: todayKey(), total: n, left: n } }); logFood(nf, 1, "srv", null, todayKey()); },
   cookNo: () => { closeSheet(topSheet("cooked")); toast("Recipe saved to your library."); },
@@ -3703,6 +3763,7 @@ const ACT = {
 function mountedSettingsRefresh() { if (S.view === "settings") { mounted = null; render(); } }
 
 const IN = {
+  waterOn: el => { putSettings({ waterOn: el.checked }); mountedSettingsRefresh(); },
   trainOn: el => { putSettings({ train: { ...trainSettings(), on: el.checked } }); mountedSettingsRefresh(); },
   libSearch: el => { S.lib.q = el.value; render(); },
   cmdQ: () => { CMD.sel = 0; renderCmd(true); },
@@ -3743,6 +3804,10 @@ const IN = {
   }
 };
 const CH = {
+  waterGoal: el => { const v = r0(evalNum(el.value)); if (v >= 250 && v <= 10000) { putSettings({ waterGoal: v }); mountedSettingsRefresh(); } else el.value = settings().waterGoal; },
+  bottleMl: el => { const v = r0(evalNum(el.value)); if (v >= 50 && v <= 5000) { putSettings({ bottleMl: v }); mountedSettingsRefresh(); } else el.value = settings().bottleMl; },
+  cupMl: el => { const v = r0(evalNum(el.value)); if (v >= 30 && v <= 2000) putSettings({ cupMl: v }); else el.value = settings().cupMl; },
+  sipMl: el => { const v = r0(evalNum(el.value)); if (v >= 5 && v <= 500) putSettings({ sipMl: v }); else el.value = settings().sipMl; },
   edWUnit: el => { if (ED) { ED.f.wUnit = el.value; } },
   libSort: el => { S.lib.sort = el.value; S.lib.dir = 1; render(); },
   libPlace: el => { S.lib.place = el.value; render(); },
@@ -3787,6 +3852,7 @@ document.addEventListener("keydown", e => {
     if (t.id === "edEmojiIn") { e.preventDefault(); ACT.edEmojiOwn(); return; }
     if (t.id === "scanType") { e.preventDefault(); ACT.scanLookup(); return; }
     if (t.id === "haulCode") { e.preventDefault(); ACT.haulType(); return; }
+    if (t.id === "wsAmt") { e.preventDefault(); ACT.wsAdd(); return; }
     if (t.id === "wIn") { e.preventDefault(); ACT.wSave(); return; }
     if (t.id === "auEmail") { e.preventDefault(); $("#auPass").focus(); return; }
     if (t.id === "auPass") { e.preventDefault(); ACT.authGo(); return; }
@@ -4822,6 +4888,47 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .hf-sum{flex:1;min-width:0;font-size:13.5px;font-weight:600;color:var(--text2)}
 .haul-foot .btn{flex:none}
 .link.strong{font-weight:700}
+</style>
+<style id="v48">
+/* water: the third lane */
+:root{--water:#7E95FF;--waterTrack:rgba(126,149,255,.15);--heroWater:#93A6FF}
+.track.detail .trk.w{stroke:rgba(147,166,255,.14)}
+.track.detail .val.w{stroke:var(--heroWater)}
+.track.detail .ovr.w{stroke:#C9D3FF}
+.ring .trk.w{stroke:var(--waterTrack)}.ring .val.w{stroke:var(--water)}.ring .ovr.w{stroke:#C9D3FF}
+.hero-ring.three{aspect-ratio:320/224}
+.hero-ring.three .hero-big{font-size:38px}
+.hero-ring.three .hero-lbl,.hero-ring.three .hero-pro{font-size:12px}
+.hero-stats.three{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hero-stats.three .stat{padding:10px 10px}
+.hero-stats.three .stat .v{font-size:18px}
+.hero-stats.three .stat .v small{font-size:11.5px}
+.hero-stats.three .stat .k{font-size:12px}
+.hero-stats.three .stat .pct{font-size:11px}
+.stat.water{border:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.hero .stat.water .dot{color:var(--heroWater)}
+.stat.water .lane-bar i{background:var(--heroWater)}
+.water-row{display:flex;align-items:center;gap:6px;margin-top:10px}
+.water-row:empty{display:none}
+.wr-lbl{font-size:12.5px;font-weight:700;color:var(--heroText2);margin-right:auto;white-space:nowrap}
+.wbtn{height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(147,166,255,.4);background:rgba(147,166,255,.12);color:#fff;font-weight:650;font-size:13px}
+.wbtn:active{transform:scale(.95);background:rgba(147,166,255,.3)}
+.wbtn.more{width:32px;padding:0;display:grid;place-items:center}
+.wbtn.more svg{width:16px;height:16px}
+.wtr{color:var(--water)!important}
+.ws-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;margin:6px 0 16px}
+.ws-hero b{font-family:var(--display);font-size:44px;font-weight:800;letter-spacing:-.04em;color:var(--water)}
+.ws-hero span{color:var(--text2);font-size:14px}
+.ws-bar{width:100%;height:8px;border-radius:999px;background:var(--waterTrack);margin-top:10px;overflow:hidden}
+.ws-bar i{display:block;height:100%;border-radius:999px;background:var(--water);transition:width .5s var(--ease)}
+.ws-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wq{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px;border-radius:18px;border:1px solid var(--line);background:var(--cell);color:var(--text)}
+.wq span{font-size:24px}.wq b{font-size:13.5px}.wq small{font-size:12px;color:var(--text2)}
+.wq:active{transform:scale(.96);background:var(--waterTrack)}
+@media (min-width: 900px){
+  .tcol-a .hero-ring.three{max-width:min(360px,calc((100vh - 600px) * 1.43))}
+}
+.stat .dot{flex:none}
 </style>
 </body>
 </html>
