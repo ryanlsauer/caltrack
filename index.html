@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zTQQalJZSwmzIPCyybxNADwWmN4qFUTQU4lXbcvmj3E=' 'sha256-EWSlUyT7Tx5kxxOSUIX+yEHMKzAOf5T6uIIjjETDC0E=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-o840FtiuopP+d/mngsPoArk1E1oIyLf85aYzebnHYVQ=' 'sha256-LYMJ5aAYKPrtXVGgg9BKy5+RCnPqQJmoClWB9uahkVs=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -434,7 +434,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "5.2";
+const APP_VERSION = "5.2.1";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1582,12 +1582,13 @@ VIEWS.today = {
     const dd = parseKey(k);
     setHTML($("#tSub"), esc(dd.toLocaleDateString("en-US", { weekday: k === t || k === addDays(t, -1) ? "long" : undefined, month: "long", day: "numeric", year: dd.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }) + (d.training ? " · Training day" : "")));
     setHTML($("#tBanner"), S.migrate ? `<div class="banner"><p>This device has ${S.migrate.foods} foods and ${S.migrate.days} days saved before you signed in.</p><button class="btn small primary" data-act="migrate">Add to account</button><button class="icon-btn plain" data-act="dismissMigrate" aria-label="Dismiss">${IC.close}</button></div>` : "");
-    const start = addDays(k, -dd.getDay());
-    setHTML($("#tWeek"), Array.from({ length: 7 }, (_, i) => {
+    const nDays = stripSize(), start = stripStart(k);
+    $("#tWeek").classList.toggle("five", nDays === 5);
+    setHTML($("#tWeek"), Array.from({ length: nDays }, (_, i) => {
       const wk = addDays(start, i), wd = composeDay(wk), p = parseKey(wk), ev = evalDay(wd);
       const pt = wk >= t ? planTotals(wd) : { n: 0 };
       const cls = ["wd", wk === k ? "on" : "", wk === t ? "today" : "", wk > t ? "future" : "", ev.hit ? "hit" : "", pt.n ? "planned" : ""].join(" ");
-      return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}${wk === t ? ", today" : ""}${ev.hit ? ", goals hit" : ""}${pt.n ? ", planned" : ""}"><span class="l">${wk === t ? "Today" : "SMTWTFS"[i]}</span>${ringSVG(40, wd.goalCal ? (wk > t ? pt.cal || 0 : wd.cal) / wd.goalCal : 0, wd.goalPro ? (wk > t ? pt.pro || 0 : wd.pro) / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66, line: true })}${pt.n ? `<i class="pm" aria-hidden="true"></i>` : ""}${ev.hit ? `<i class="wchk" aria-hidden="true">${IC.check}</i>` : ""}<span class="n">${p.getDate()}</span></button>`;
+      return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}${wk === t ? ", today" : ""}${ev.hit ? ", goals hit" : ""}${pt.n ? ", planned" : ""}"><span class="l">${wk === t ? "Today" : "SMTWTFS"[p.getDay()]}</span>${ringSVG(40, wd.goalCal ? (wk > t ? pt.cal || 0 : wd.cal) / wd.goalCal : 0, wd.goalPro ? (wk > t ? pt.pro || 0 : wd.pro) / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66, line: true })}${pt.n ? `<i class="pm" aria-hidden="true"></i>` : ""}${ev.hit ? `<i class="wchk" aria-hidden="true">${IC.check}</i>` : ""}<span class="n">${p.getDate()}</span></button>`;
     }).join(""));
     setHTML($("#tPast"), future ? `<div class="past-bar plan-bar"><span class="pb-ic">${IC.calendar || IC.clock}</span><div class="pb-txt"><b>Planning ${esc(dateShort(k))}</b><span>Add foods to this day’s plan. Nothing is logged until the day comes.</span></div><div class="pb-btns"><button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : past ? `<div class="past-bar"><span class="pb-ic">${IC.clock}</span><div class="pb-txt"><b>You’re viewing ${esc(dateShort(k))}</b><span>Anything you log now goes to this day, not today.</span></div><div class="pb-btns">${d.n ? `<button class="btn small" data-act="copyDay">Copy ${d.n} item${d.n === 1 ? "" : "s"} to today</button>` : ""}<button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : "");
     setHTML($("#tTag"), past || future ? esc(dateShort(k)) : "");
@@ -3547,6 +3548,18 @@ function backup() {
 /* =========================================================
    Event wiring
    ========================================================= */
+/* The strip of days at the top: a Sunday-to-Saturday week on wide screens, 5 days on phones */
+const stripSize = () => isDesk() ? 7 : 5;
+function stripStart(k) {
+  if (stripSize() === 7) return addDays(k, -parseKey(k).getDay());
+  if (!S.stripStart || k < S.stripStart || k > addDays(S.stripStart, 4)) S.stripStart = addDays(k, k === todayKey() ? -3 : -2);
+  return S.stripStart;
+}
+function pageStrip(dir) {
+  const n = stripSize(), start = stripStart(S.date), next = addDays(start, dir * n);
+  if (n === 5) S.stripStart = next;
+  S.date = next; S.view = "today"; render();
+}
 function shiftDay(n) { S.date = addDays(S.date, n); S.view = "today"; render(); }
 function goToday() { S.date = todayKey(); S.view = "today"; render(); }
 function flashPlus(el) {
@@ -3774,8 +3787,8 @@ const ACT = {
     days.forEach(k => dayMeta(k, { plan: composeDay(k).plan.concat(items.map(x => ({ ...x, id: uid() }))) }));
     closeSheet(topSheet("planCopy")); toast(`Copied ${items.length} item${items.length === 1 ? "" : "s"} to ${days.length} day${days.length === 1 ? "" : "s"}`);
   },
-  weekPrev: () => shiftDay(-7),
-  weekNext: () => shiftDay(7),
+  weekPrev: () => pageStrip(-1),
+  weekNext: () => pageStrip(1),
   planIdeaAdd: () => { const pd = planDate(), d = composeDay(pd), pt = planTotals(d), ideas = plansFor({ ...d, cal: d.cal + pt.cal, pro: d.pro + pt.pro }); if (!ideas.length) return; const p = ideas[S.planIdx % ideas.length]; S.planIdx = 0; addToPlan(p.items.map(x => planItemFrom(x.f, x.qty, x.unit)), pd); },
   planDrop: el => { const t = planDate(), d = composeDay(t), it = d.plan.find(x => x.id === el.dataset.id); dayMeta(t, { plan: d.plan.filter(x => x.id !== el.dataset.id) }); if (it) toast(`Removed ${it.name} from your plan`, { undo: () => dayMeta(t, { plan: composeDay(t).plan.concat([it]) }) }); },
   planClear: () => { const t = planDate(), old = composeDay(t).plan; dayMeta(t, { plan: null }); toast("Plan cleared", { undo: () => dayMeta(t, { plan: old }) }); },
@@ -5277,6 +5290,12 @@ canvas.confetti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:n
 .hero-stats.three .stat .v{white-space:nowrap;font-size:clamp(14px,4.3vw,18px)}
 .hero-stats.three .stat .v small{font-size:clamp(10px,2.9vw,11.5px)}
 @media (min-width: 900px){ .hero-stats.three .stat .v{font-size:16px} .hero-stats.three .stat .v small{font-size:11px} }
+.week.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.week.five .wd svg{width:48px}
+.wd .wchk{top:auto!important;bottom:22px;right:2px}
+.wd .pm{top:auto!important;bottom:24px;left:3px}
+.week.five .wd .wchk{right:calc(50% - 31px)}
+.week.five .wd .pm{left:calc(50% - 30px)}
 </style>
 </body>
 </html>
