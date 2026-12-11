@@ -1,12 +1,42 @@
 rules_version = '2';
+
+// CalTrack Firestore security rules.
+// Paste this into Firebase console > Firestore Database > Rules, then click Publish.
+//
+// What it does:
+//   - Only a signed-in person can read or write, and only inside their own users/{uid} folder.
+//   - Everything else in the database is denied.
+//
+// Optional, recommended for a personal app: lock the whole database to your account only.
+//   1. Firebase console > Authentication > Users. Copy your "User UID".
+//   2. In isAllowedUser() below, replace `return true;` with:
+//        return request.auth.uid == "PASTE_YOUR_UID_HERE";
+//   3. Publish. Accounts other than yours can then read and write nothing at all.
+// Your UID is not a password, but you can keep the real value only in the Firebase console
+// and leave the placeholder in this public file.
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each person can read and write only their own data.
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+    function isAllowedUser() {
+      return true;
     }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid && isAllowedUser();
+    }
+
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if isOwner(uid);
+
+      match /{document=**} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Deny anything not matched above.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-runZPcJ7CWmuAszGed5xvz+DWPerbfkmPpN90BW/zbs=' 'sha256-/wIiqfoyuRilQ8RkcRf6gjyVYgP3OZMSd7p4EOxuYvE=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -432,7 +434,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "4.9";
+const APP_VERSION = "5.0";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -766,7 +768,7 @@ function storedDay(d) {
   if (d.waterList && d.waterList.length) o.water = Object.fromEntries(d.waterList.map(x => [x.id, x]));
   return o;
 }
-function knownDayKeys() { return [...new Set([...Object.keys(S.server.days), ...Object.keys(S.pend.days)])].sort(); }
+function knownDayKeys() { return [...new Set([...Object.keys(S.server.days), ...Object.keys(S.pend.days)])].filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort(); }
 function weightsMap() { const m = {}; for (const [k, v] of Object.entries(S.server.weights || {})) if (v && num(v.w) > 0) m[k] = num(v.w); for (const [k, v] of Object.entries(S.pend.weights || {})) { if (v == null) delete m[k]; else m[k] = num(v); } return m; }
 
 function evalDay(d) {
@@ -1098,6 +1100,7 @@ function registerSW() {
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 async function boot() {
+  if (window.top !== window.self) { document.body.innerHTML = `<p style="font:16px/1.5 system-ui,sans-serif;padding:24px">CalTrack can’t run inside another site. <a href="${esc(location.href)}" target="_top" rel="noopener">Open CalTrack directly</a>.</p>`; return; }
   applyTheme(); refreshAI();
   $("#brandMark").innerHTML = logoSVG(40); const mb = $("#mbarMark"); if (mb) mb.innerHTML = logoSVG(34);
   const sm = $("#splashMark"); if (sm) sm.innerHTML = ringSVG(170, 0, 0, { zero: true, sw: 15, gap: 5, ratio: 0.62, detail: true });
@@ -1505,7 +1508,6 @@ VIEWS.today = {
       </div>
     </div>
     <div class="tcol tcol-b">
-      <div class="cmd-wrap" id="tCmdWrap"><div class="cmd">${IC.search}<input id="cmdQ" placeholder="Type a food to log it" autocomplete="off" spellcheck="false" data-in="cmdQ" aria-label="Search your foods to log"><span class="kbd">N</span></div><div class="cmd-drop" id="cmdDrop" hidden></div></div>
       <section class="card log o4" id="tLog"></section>
     </div>
   </div>`,
@@ -1872,24 +1874,19 @@ function logHTML(d, k) {
   const nowSec = sectionOf(Date.now()).id;
   if (!d.n && !wl.length) {
     const sec = SECTIONS.find(s => s.id === nowSec), pe = prev.entries.filter(e => sectionOf(e.t).id === nowSec);
-    return head + `<div class="log-empty"><div class="le-mark">${logoSVG(84)}</div><p>${k === t ? "Nothing logged yet today." : "Nothing logged this day."}</p><button class="btn primary" data-act="openAdd">${IC.plus}Log food</button>${k === t && pe.length ? `<button class="repeat" data-act="repeatSec" data-sec="${nowSec}">Repeat yesterday’s ${sec.name.toLowerCase()} · ${fmt(pe.reduce((a, e) => a + num(e.cal), 0))} cal</button>` : ""}</div>`;
+    return head + `<div class="log-empty"><div class="le-mark">${logoSVG(84)}</div><p>${k === t ? "Nothing logged yet today." : "Nothing logged this day."}</p></div>`;
   }
   const now = Date.now();
   let body = "";
   SECTIONS.slice().reverse().forEach(s => {
     const es = d.entries.filter(e => sectionOf(e.t).id === s.id);
     const ws = wl.filter(x => sectionOf(x.t).id === s.id);
-    if (!es.length && !ws.length) {
-      const pe = prev.entries.filter(e => sectionOf(e.t).id === s.id);
-      if (k === t && s.id === nowSec && pe.length) body += `<div class="sec"><div class="sec-h"><span>${s.name}</span></div><button class="repeat inline" data-act="repeatSec" data-sec="${s.id}">Repeat yesterday’s ${s.name.toLowerCase()} · ${fmt(pe.reduce((a, e) => a + num(e.cal), 0))} cal</button></div>`;
-      return;
-    }
+    if (!es.length && !ws.length) return;
     const cal = es.reduce((a, e) => a + num(e.cal), 0), pro = es.reduce((a, e) => a + num(e.pro), 0), wml = ws.reduce((a, x) => a + num(x.ml), 0);
     const rows = es.map(e => ({ t: num(e.t), h: `<button class="entry${(FRESH.get(e.id) || 0) > now ? " fresh" : ""}" data-act="editEntry" data-id="${esc(e.id)}"><span class="em">${esc(e.emoji || "🍽️")}</span><span class="e-main"><span class="e-name">${esc(e.name)}</span><span class="e-sub">${esc(fmtTime(e.t))} · ${esc(entrySub(e))}</span></span><span class="e-nums num"><span class="e-cal">${e.est ? "≈ " : ""}${fmt(e.cal)}</span><span class="e-pro">${fmtG(e.pro)}</span></span></button>` }))
       .concat(ws.map(x => ({ t: num(x.t), h: waterRow(x, now) }))).sort((a, b) => b.t - a.t);
     body += `<div class="sec"><div class="sec-h"><span>${s.name}</span><span class="sec-tot num">${es.length ? `${fmt(cal)} cal · <b>${fmtG(pro)}</b>` : ""}${ws.length ? `${es.length ? " · " : ""}<b class="wtr">${fmtWater(wml)}</b>` : ""}</span></div>
-      ${rows.map(r => r.h).join("")}
-      ${es.length >= 2 ? `<button class="save-meal" data-act="saveMealTpl" data-sec="${s.id}">Save these ${es.length} as a meal</button>` : ""}</div>`;
+      ${rows.map(r => r.h).join("")}</div>`;
   });
   return head + body;
 }
@@ -2248,11 +2245,16 @@ function addFoodsHTML() {
     const list = foods.filter(f => f.name.toLowerCase().includes(q) || String(f.place || "").toLowerCase().includes(q))
       .sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || (num(b.uses) - num(a.uses)));
     const exactName = foods.some(f => f.name.toLowerCase() === q), Q = esc(ADD.q.trim());
-    return (list.length ? `<div class="list">${list.slice(0, 60).map(addRow).join("")}</div>` : `<p class="hint">No foods match “${Q}”.</p>`) +
+    const wat = !ADD.plan && waterOn() && /^(wat|sip|cup|bot|drink|h2o)/.test(q) ? (() => { const s = settings(); return `<div class="list-h">Water</div><div class="ws-quick">${[["sip", "💧", "Sip", s.sipMl], ["cup", "🥛", "Cup", s.cupMl], ["half", "🫗", "Half bottle", num(s.bottleMl) / 2], ["bottle", "🧴", "Bottle", s.bottleMl]].map(([k, em, l, ml]) => `<button class="wq" data-act="addWater" data-ml="${ml}" data-kind="${k}"><span>${em}</span><b>${l}</b><small>${fmtWater(ml)}</small></button>`).join("")}</div>`; })() : "";
+    return wat + (list.length ? `<div class="list">${list.slice(0, 60).map(addRow).join("")}</div>` : `<p class="hint">No foods match “${Q}”.</p>`) +
       `<div class="list actions"><button class="row rowbtn" data-act="toQuick">${IC.bolt}Quick add “${Q}” with your own numbers</button>${S.ai && !ADD.plan ? `<button class="row rowbtn" data-act="toEstimate">${IC.sparkle}Estimate “${Q}” with AI</button>` : ""}${exactName ? "" : `<button class="row rowbtn" data-act="newFood" data-name="${Q}">${IC.plus}Create “${Q}” in your library</button>`}</div>`;
   }
   let h = "";
   const seen = new Set();
+  if (!ADD.plan) {
+    const sec = sectionOf(Date.now()), ydy = composeDay(addDays(ADD.date, -1)).entries.filter(e => sectionOf(e.t).id === sec.id);
+    if (ydy.length) h += `<button class="again" data-act="repeatSec" data-sec="${sec.id}"><span class="em">↺</span><span class="ag-t"><b>Same as yesterday’s ${sec.name.toLowerCase()}</b><small>${esc(ydy.slice(0, 3).map(e => e.name).join(", "))}${ydy.length > 3 ? ` and ${ydy.length - 3} more` : ""} · ${fmt(ydy.reduce((a, e) => a + num(e.cal), 0))} cal</small></span><span class="btn small">Add all</span></button>`;
+  }
   const fr = ADD.plan ? [] : fridgeList();
   if (fr.length) { h += `<div class="list-h">In your fridge</div><div class="list">${fr.map(f => { seen.add(f.id); return `<div class="li fridge-li ${ageClass(f.batch.made)}" data-act="addExpand" data-id="${esc(f.id)}"><span class="em">${esc(f.emoji || "🍲")}</span><div class="f-main"><div class="f-name">${esc(f.name)}</div><div class="f-sub">${fmtQty(f.batch.left)} of ${fmtQty(f.batch.total)} portions left · <span class="age">${madeText(f.batch.made).toLowerCase()}</span></div><div class="f-nums num"><b>${fmt(f.cal)}</b> cal · <b class="pro">${fmtG(f.pro)}</b> protein each</div></div><button class="btn small primary" data-act="eatPortion" data-id="${esc(f.id)}">Eat 1</button></div>${ADD.expanded === f.id ? loggerHTML(f) : ""}`; }).join("")}</div>`; }
   const usual = usualNow().filter(f => !seen.has(f.id));
@@ -3110,6 +3112,7 @@ function renderEE() {
     <p class="hint">Changing the time moves it to the matching part of the day.</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px">
       <button class="btn" data-act="eeDup">Log again ${EE.date === todayKey() ? "" : "today"}</button>
+      ${(() => { const sec = sectionOf(e.t), n = composeDay(EE.date).entries.filter(x => sectionOf(x.t).id === sec.id).length; return n >= 2 ? `<button class="btn" data-act="eeSaveMeal" data-sec="${sec.id}">Save this ${sec.name.toLowerCase()} as a meal</button>` : ""; })()}
       ${food ? `<button class="btn" data-act="eeOpenFood">Edit food</button>` : `<button class="btn" data-act="eeSaveLib">Save to library</button>`}
     </div>
     <button class="btn danger block" style="margin-top:10px" data-act="eeDelete">Delete entry</button>
@@ -3186,7 +3189,7 @@ function renderAuth() {
     <div class="auth-msg">${AUTH.msg ? `<p class="bad">${esc(AUTH.msg)}</p>` : ""}${AUTH.ok ? `<p class="ok">${esc(AUTH.ok)}</p>` : ""}</div>
     <button class="btn primary block" data-act="authGo" ${AUTH.busy ? "disabled" : ""}>${AUTH.busy ? "Signing in…" : AUTH.up ? "Create account" : "Sign in"}</button>
     <div class="auth-links">
-      <button class="link" data-act="authToggle">${AUTH.up ? "I already have an account" : "Create an account"}</button>
+      ${signUpAllowed() ? `<button class="link" data-act="authToggle">${AUTH.up ? "I already have an account" : "Create an account"}</button>` : ""}
       ${AUTH.up ? "" : `<button class="link" data-act="authReset">Forgot password?</button>`}
     </div>
     <button class="link quiet" data-act="authLocal">Use on this device only</button>`;
@@ -3316,7 +3319,7 @@ function impPreview() {
     const p = IMP.kind === "foods" ? planFoods(IMP.text) : planHistory(IMP.text); IMP.plan = p;
     if (p) {
       n = p.items.length;
-      if (IMP.kind === "foods") h = `<div class="list">${p.items.slice(0, 6).map(f => `<div class="li"><span class="em${f._ptype ? " pt-" + f._ptype : ""}">${f.emoji}</span><div class="f-main"><div class="f-name">${esc(f.name)}</div><div class="f-sub">${esc([f.serving, f.place].filter(Boolean).join(" · "))}</div><div class="f-nums num"><b>${fmt(f.cal)}</b> cal · <b class="pro">${fmtG(f.pro)}</b> protein</div></div></div>`).join("")}</div>`;
+      if (IMP.kind === "foods") h = `<div class="list">${p.items.slice(0, 6).map(f => `<div class="li"><span class="em${f._ptype ? " pt-" + esc(f._ptype) : ""}">${esc(f.emoji)}</span><div class="f-main"><div class="f-name">${esc(f.name)}</div><div class="f-sub">${esc([f.serving, f.place].filter(Boolean).join(" · "))}</div><div class="f-nums num"><b>${fmt(f.cal)}</b> cal · <b class="pro">${fmtG(f.pro)}</b> protein</div></div></div>`).join("")}</div>`;
       else h = `<div class="list">${p.items.slice(0, 6).map(d => `<div class="row"><span class="lbl">${esc(dateShort(d.k))}</span><span class="num">${d.food ? `${fmt(d.cal)} cal · ${fmtG(d.pro)}` : ""}${d.w ? `${d.food ? " · " : ""}${r1(d.w)} ${settings().wUnit}` : ""}</span></div>`).join("")}</div>`;
       h += `<p class="hint">${n} ready to import${n > 6 ? ", showing the first 6" : ""}.${p.skipped.length ? ` ${p.skipped.length} skipped because they already exist or had no numbers.` : ""}</p>`;
     }
@@ -3335,19 +3338,33 @@ function impRun() {
     savePending(); msg = `Imported ${IMP.plan.items.length} days.`;
   } else {
     const b = IMP.plan; const have = foodsMap();
-    (b.foods || []).forEach(f => { if (f && f.id && !have[f.id]) putFood(f); });
+    (b.foods || []).forEach(f => { if (f && typeof f === "object" && f.name) { const g = cleanImported(f); if (!have[g.id]) putFood(g); } });
     (b.days || []).forEach(d => {
-      if (!d || !d.date) return; const ids = new Set(composeDay(d.date).entries.map(e => e.id));
-      entriesOf(d).forEach(e => { if (e && e.id && !ids.has(e.id)) (S.pend.days[d.date] ||= []).push({ t: "add", e }); });
+      if (!d || !validDateKey(d.date)) return; const ids = new Set(composeDay(d.date).entries.map(e => e.id));
+      entriesOf(d).forEach(e => { if (e && typeof e === "object") { const x = cleanImported(e); if (!ids.has(x.id)) (S.pend.days[d.date] ||= []).push({ t: "add", e: x }); } });
       if (S.pend.days[d.date]) schedule("day:" + d.date, () => writeDay(d.date));
     });
-    const wm = weightsMap(); Object.entries(b.weights || {}).forEach(([k, v]) => { if (wm[k] == null && num(v) > 0) { S.pend.weights[k] = num(v); schedule("w:" + k, () => writeWeight(k)); } });
+    const wm = weightsMap(); Object.entries(b.weights || {}).forEach(([k, v]) => { if (validDateKey(k) && wm[k] == null && num(v) > 0 && num(v) < 1000) { S.pend.weights[k] = num(v); schedule("w:" + k, () => writeWeight(k)); } });
     if (b.settings && typeof b.settings === "object") putSettings({ goalCal: num(b.settings.goalCal) || settings().goalCal, goalPro: num(b.settings.goalPro) || settings().goalPro, calMode: b.settings.calMode || settings().calMode, tol: num(b.settings.tol) || 10, tags: Array.isArray(b.settings.tags) ? [...new Set([...settings().tags, ...b.settings.tags])] : settings().tags, train: b.settings.train || settings().train, wUnit: b.settings.wUnit || settings().wUnit });
     savePending(); msg = "Backup restored.";
   }
   closeSheet(topSheet("import")); toast(msg); render();
 }
-const csvCell = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+/* Imported files are untrusted: keep ids and dates to safe shapes, text to plain strings, numbers to numbers */
+const signUpAllowed = () => !(window.CALTRACK_FIREBASE && window.CALTRACK_FIREBASE.allowSignUp === false);
+const validDateKey = k => typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k);
+const validId = s => typeof s === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(s);
+function cleanImported(o) {
+  const x = JSON.parse(JSON.stringify(o));
+  if (!validId(x.id)) x.id = uid();
+  ["name", "serving", "srv", "place", "emoji", "barcode", "pcOne", "pcMany", "wu", "wUnit", "kind", "unit", "meal"].forEach(k => { if (x[k] != null) x[k] = String(x[k]).slice(0, 120); });
+  ["cal", "pro", "qty", "grams", "t", "uses", "lastQty", "lastUsed", "created", "yields"].forEach(k => { if (x[k] != null && x[k] !== "") x[k] = num(x[k]); });
+  if (x.foodId != null && !validId(x.foodId)) x.foodId = null;
+  if (Array.isArray(x.items)) x.items = x.items.slice(0, 60).map(it => cleanImported(it));
+  if (x.batch && typeof x.batch === "object") { x.batch = { id: validId(x.batch.id) ? x.batch.id : uid(), made: validDateKey(x.batch.made) ? x.batch.made : todayKey(), total: num(x.batch.total), left: num(x.batch.left) }; }
+  return x;
+}
+const csvCell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const toCSV = rows => rows.map(r => r.map(csvCell).join(",")).join("\n");
 function exportTotals() {
   const W = weightsMap(), rows = [["Date", "Calories", "Protein (g)", "Water (mL)", "Calorie goal", "Protein goal (g)", "Goal type", "Hit", "Training day", "Weight"]];
@@ -3383,7 +3400,7 @@ function logFromLibrary(f, q, date) {
   else { const x = q || defaultQty(f); logFood(f, x.qty, x.unit, null, date); }
 }
 function repeatSection(secId) {
-  const k = S.date, prev = composeDay(addDays(k, -1)).entries.filter(e => sectionOf(e.t).id === secId);
+  const k = ADD ? ADD.date : S.date, prev = composeDay(addDays(k, -1)).entries.filter(e => sectionOf(e.t).id === secId);
   if (!prev.length) return;
   const ids = [], t0 = stampFor(k);
   prev.forEach((e, i) => { const n = { ...e, id: uid(), t: t0 + i, est: e.est }; delete n.batch; delete n.portions; ids.push(n.id); markFresh(n.id); (S.pend.days[k] ||= []).push({ t: "add", e: n }); });
@@ -3714,6 +3731,7 @@ const ACT = {
     closeSheet(topSheet("entry"));
     openFoodEditor(null, { name: e.name === "Quick add" ? "" : e.name, emoji: e.emoji && e.emoji !== "⚡" ? e.emoji : guessEmoji(e.name), cal, pro, serving: "1 serving" }, { afterSave: f => updEntry(date, { ...e, cal, pro, foodId: f.id, name: f.name, emoji: f.emoji, qty: 1, unit: "srv", srv: f.serving }) });
   },
+  eeSaveMeal: el => { const sec = el.dataset.sec; closeSheet(topSheet("entry")); setTimeout(() => ACT.saveMealTpl({ dataset: { sec } }), 320); },
   eeOpenFood: () => { const f = EE.food; closeSheet(topSheet("entry")); if (f) openFoodEditor(getFood(f.id) || f); },
   eeDelete: () => {
     const { date, e } = EE; const orig = composeDay(date).entries.find(x => x.id === e.id);
@@ -3778,6 +3796,7 @@ const ACT = {
     const email = ($("#auEmail").value || "").trim(), pass = $("#auPass").value || "";
     if (!email || !pass) { AUTH.msg = "Enter your email and password."; renderAuth(); return; }
     AUTH.busy = true; AUTH.msg = ""; AUTH.ok = ""; renderAuth(); $("#auEmail").value = email;
+    if (AUTH.up && !signUpAllowed()) { AUTH.up = false; renderAuth(); return; }
     try { if (AUTH.up) await firebase.auth().createUserWithEmailAndPassword(email, pass); else await firebase.auth().signInWithEmailAndPassword(email, pass); }
     catch (e) { if (AUTH) { AUTH.busy = false; AUTH.msg = authMsg(e); renderAuth(); const p = $("#auPass"); if (p) p.focus(); } }
   },
@@ -3909,7 +3928,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && t.matches && t.matches("[data-act][tabindex]")) { e.preventDefault(); t.click(); return; }
   if (t.matches && t.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (SHEETS.length || $("#authScreen")) return;
-  if (e.key === "n" || e.key === "N" || e.key === "/") { e.preventDefault(); const c = $("#cmdQ"); if (S.view === "today" && isDesk() && c) c.focus(); else openAdd(); }
+  if (e.key === "n" || e.key === "N" || e.key === "/") { e.preventDefault(); openAdd({}); }
   else if (S.view === "today" && e.key === "ArrowLeft") shiftDay(-1);
   else if (S.view === "today" && e.key === "ArrowRight") shiftDay(1);
   else if (e.key === "t" || e.key === "T") goToday();
@@ -4983,6 +5002,14 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .water-entry .e-cal{font-size:15.5px}
 .wq.pop{animation:wpop .35s var(--ease)}
 @keyframes wpop{40%{transform:scale(.92);background:var(--waterTrack)}}
+</style>
+<style id="v50">
+.again{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--cell);border-radius:18px;padding:10px 10px 10px 12px;margin:2px 0 8px;color:var(--text)}
+.again .em{font-size:20px;background:var(--fill2)}
+.ag-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ag-t b{font-size:15px}.ag-t small{font-size:12.5px;color:var(--text2);line-height:1.35}
+.again .btn.small{pointer-events:none}
+@media (min-width: 900px){ .tcol-b{overflow:clip} .tcol-b .log{border-radius:28px} }
 </style>
 </body>
 </html>

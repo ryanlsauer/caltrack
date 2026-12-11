@@ -1,0 +1,29 @@
+# Local secrets and environment files (CalTrack doesn't use any, but never commit them)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Personal data: backups, exports, and food lists exported from CalTrack
+caltrack-backup*.json
+caltrack-*.csv
+*.backup.json
+
+# Scriptable widget scripts live on your phone, not in the site
+CalTrack Widget.js
+CalTrack Month.js
+
+# Firebase CLI and local tooling
+.firebase/
+firebase-debug.log
+firestore-debug.log
+.runtimeconfig.json
+node_modules/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

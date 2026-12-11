@@ -1,6 +1,6 @@
 // CalTrack service worker: lets the app open offline and load fast.
 // The app itself always tries the network first, so updates show up on the next open.
-const VERSION = "caltrack-v4.9";
+const VERSION = "caltrack-v5.0";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./firebase-config.js", "./icons/icon-192.png", "./icons/apple-touch-icon.png"];
 const CDN = ["www.gstatic.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 
@@ -21,7 +21,8 @@ self.addEventListener("fetch", e => {
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match("./index.html"))));
   } else if (CDN.includes(url.hostname)) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
-      const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res;
+      if (res.ok || res.type === "opaque") { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
+      return res;
     })));
   }
 });
