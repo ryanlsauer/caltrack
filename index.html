@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-runZPcJ7CWmuAszGed5xvz+DWPerbfkmPpN90BW/zbs=' 'sha256-/wIiqfoyuRilQ8RkcRf6gjyVYgP3OZMSd7p4EOxuYvE=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-3tWsNQRqUj85UYo1F4yUzfljliueJK+3SUl7u+uusv4=' 'sha256-kJjB79N0XWl1AE8He86e6xh8p6KA0YfEc5P4Ywt5U1o=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -434,7 +434,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "5.0";
+const APP_VERSION = "5.1";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -593,6 +593,7 @@ const IC = {
   cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 001.6 1.3h8.4a1.6 1.6 0 001.6-1.2L21 7.5H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>',
   dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
   drop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2c3.4 4.2 6 7.6 6 10.8a6 6 0 01-12 0c0-3.2 2.6-6.6 6-10.8z"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2.5L4.8 13.4h6.1l-1.2 8.1 8.5-11h-6.2z"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 013 0V11M11 10V4.5a1.5 1.5 0 013 0V11M14 10.5V6a1.5 1.5 0 013 0v7.5c0 4-2.6 7-6.3 7-2.4 0-3.9-1.2-5.2-3.2L4 14.2a1.6 1.6 0 012.6-1.8L8 14"/></svg>'
@@ -1249,6 +1250,69 @@ function unitPresets(f, u) {
   return [0.5, 1, 1.5, 2, 3];
 }
 function presetLabel(f, u, p) { if (u === "g") return p + (f.wUnit === "ml" ? " mL" : " g"); if (u === "pc") return String(p); return p === 1 ? "1" : fmtQty(p); }
+const PG_FRACS = [[0.25, "¼"], [1 / 3, "⅓"], [0.5, "½"], [2 / 3, "⅔"], [0.75, "¾"]];
+function fracText(x) {
+  if (x < 0.18) return "a little less than ¼";
+  const w = Math.floor(x), r = x - w;
+  if (x >= 4) return String(Math.round(x * 2) / 2).replace(".5", "½");
+  let best = [0, ""]; let bd = r;
+  PG_FRACS.forEach(([v, s]) => { if (Math.abs(r - v) < bd) { bd = Math.abs(r - v); best = [v, s]; } });
+  if (Math.abs(r - 1) < bd) return String(w + 1);
+  return w ? `${w}${best[1]}` : best[1] || "1";
+}
+const pgPl = (x, one, many) => `${fracText(x)} ${x > 1.15 ? many : one}`;
+function foodCategory(f) {
+  const n = String(f.name || "").toLowerCase();
+  if (f.wUnit === "ml" || /\b(milk|juice|smoothie|shake|coffee|latte|soda|broth|soup|kombucha|drink|tea|water|lemonade)\b/.test(n)) return "liquid";
+  if (/sandwich|wrap|bowl|burrito|taco|pizza|salad bowl|meal|combo|platter|plate/.test(n)) return "";
+  if (/peanut butter|almond butter|nut butter|nutella|hummus|cream cheese|jam|jelly|honey/.test(n)) return "spread";
+  if (/\b(oil|ghee|mayo|mayonnaise|dressing)\b|\bbutter\b/.test(n)) return "fat";
+  if (/mac|rice|pasta|noodle|spaghetti|quinoa|oatmeal|\boats?\b|potato|couscous|beans|lentil|cereal|granola|grits/.test(n)) return "grain";
+  if (/cheese|cheddar|mozzarella|parmesan|feta|swiss|provolone/.test(n) && !/cheesecake/.test(n)) return "cheese";
+  if (/chicken|beef|steak|turkey|pork|\bham\b|bacon|sausage|salmon|tuna|fish|shrimp|tilapia|\bcod\b|lamb|bison|jerky|brisket|meatball|tofu|tempeh|seitan|strips|breast|thigh|patty|burger|ground/.test(n)) return "meat";
+  if (/almond|cashew|peanut|walnut|pecan|pistachio|trail mix|seeds|\bnuts?\b/.test(n)) return "nuts";
+  if (/apple|banana|berr|grape|orange|broccoli|spinach|carrot|lettuce|vegetable|veggie|fruit|melon|pineapple|mango|peach|pear|cucumber|tomato|pepper|kiwi/.test(n)) return "produce";
+  return "";
+}
+function servingVolumeCups(f) {
+  const m = /^\s*(\d+(?:\.\d+)?|\d+\/\d+|[½¼¾⅓⅔])\s*(cups?|c\b|tbsp|tablespoons?|tsp|teaspoons?)/i.exec(String(f.serving || ""));
+  if (!m) return null;
+  let q = FRAC[m[1]] ?? (m[1].includes("/") ? m[1].split("/").reduce((a, b) => num(a) / num(b)) : num(m[1]));
+  const u = m[2].toLowerCase();
+  return u.startsWith("c") ? q : u.startsWith("tb") ? q / 16 : q / 48;
+}
+function volumeGuide(c) {
+  if (c >= 0.7) return { em: "✊", text: `${pgPl(c, "fist", "fists")}, or ${pgPl(c, "baseball", "baseballs")}` };
+  if (c >= 0.36) return { em: "🤲", text: "a cupped hand, or half a baseball" };
+  if (c >= 0.19) return { em: "⛳", text: pgPl(c * 4, "golf ball", "golf balls") };
+  if (c >= 0.05) return { em: "👍", text: `${pgPl(c * 16, "thumb", "thumbs")} (tbsp)` };
+  return { em: "☝️", text: `${pgPl(c * 48, "fingertip", "fingertips")} (tsp)` };
+}
+function portionGuide(f, qty, unit) {
+  if (!f || f.kind === "meal" || f.kind === "recipe") return null;
+  const s = toServings(f, qty, unit), g = num(f.grams) > 0 ? num(f.grams) * s : null, cat = foodCategory(f), ml = f.wUnit === "ml" || cat === "liquid";
+  const whole = /^\s*(\d+|[½¼¾])\s*(small|medium|large|whole|extra large|jumbo)\b/i.test(String(f.serving || ""));
+  const oz = g ? (f.wUnit === "ml" ? `${fmt(g)} mL ≈ ${Math.round(g / 29.57 * 10) / 10} fl oz` : `${fmt(g)} g ≈ ${Math.round(g / 28.35 * 10) / 10} oz`) : "";
+  let gd = null;
+  if (g && !ml) {
+    if (cat === "meat") gd = { em: "✋", text: `${pgPl(g / 85, "palm", "palms")}, or ${pgPl(g / 85, "deck of cards", "decks of cards")}` };
+    else if (cat === "cheese") gd = { em: "🎲", text: `${pgPl(g / 7, "die", "dice")}, or ${pgPl(g / 14, "thumb", "thumbs")}` };
+    else if (cat === "nuts") gd = { em: "🤲", text: `${pgPl(g / 28, "small handful", "small handfuls")}` };
+    else if (cat === "spread") gd = { em: "🏓", text: `${pgPl(g / 32, "ping-pong ball", "ping-pong balls")}, or ${pgPl(g / 16, "thumb", "thumbs")}` };
+    else if (cat === "fat") gd = { em: "☝️", text: `${pgPl(g / 4.5, "fingertip", "fingertips")} (tsp)` };
+    else if (cat === "grain") gd = { ...volumeGuide(g / 150), note: "cooked" };
+    else if (cat === "produce" && !whole) gd = volumeGuide(g / 150);
+  }
+  if (!gd && g && ml) gd = { em: "🥛", text: g >= 160 ? `${pgPl(g / 240, "cup", "cups")}, or ${pgPl(g / 350, "coffee mug", "coffee mugs")}` : `${pgPl(g / 15, "tablespoon", "tablespoons")}` };
+  if (!gd && !whole && !ml) { const c = servingVolumeCups(f); if (c) gd = volumeGuide(c * s); }
+  if (!gd && ml && !g) { const c = servingVolumeCups(f); if (c) gd = { em: "🥛", text: pgPl(c * s, "cup", "cups") }; }
+  if (!gd && !oz) return null;
+  return { em: gd ? gd.em : "⚖️", text: gd ? gd.text + (gd.note ? ` (${gd.note})` : "") : "", oz };
+}
+function guideLine(f, qty, unit) {
+  const p = portionGuide(f, qty, unit); if (!p) return "";
+  return `<span class="pg-em">${p.em}</span><span class="pg-t">${p.text ? `About ${esc(p.text)}` : esc(p.oz)}${p.text && p.oz ? `<small>${esc(p.oz)}</small>` : ""}</span>`;
+}
 function unitLine(f, qty, u) {
   const pi = pieceInfo(f), s = f.serving || "serving";
   if (u === "g") return `${f.wUnit === "ml" ? "milliliters" : "grams"}${num(f.grams) ? ` · ${fmtQty(Math.round(qty / num(f.grams) * 100) / 100)} serving${qty === num(f.grams) ? "" : "s"}` : ""}`;
@@ -1491,7 +1555,7 @@ VIEWS.today = {
   <div class="t-head">
     <header class="top"><div class="t-title"><h1 id="tTitle"></h1><p class="sub" id="tSub"></p></div>
       <div class="top-actions"><span class="sync-slot"></span></div></header>
-    <div class="week" id="tWeek"></div>
+    <div class="week-nav"><button class="wk-arrow" data-act="weekPrev" aria-label="Previous week">${IC.chevL}</button><div class="week" id="tWeek"></div><button class="wk-arrow" data-act="weekNext" aria-label="Next week">${IC.chevR}</button></div>
   </div>
   <div id="tPast"></div>
   <div class="today-grid">
@@ -1512,8 +1576,8 @@ VIEWS.today = {
     </div>
   </div>`,
   update(first) {
-    const k = S.date, t = todayKey(), d = composeDay(k), past = k !== t;
-    $("#main").classList.toggle("past", past);
+    const k = S.date, t = todayKey(), d = composeDay(k), past = k < t, future = k > t;
+    $("#main").classList.toggle("past", past); $("#main").classList.toggle("future", future);
     setHTML($("#tTitle"), esc(dayName(k)));
     const dd = parseKey(k);
     setHTML($("#tSub"), esc(dd.toLocaleDateString("en-US", { weekday: k === t || k === addDays(t, -1) ? "long" : undefined, month: "long", day: "numeric", year: dd.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }) + (d.training ? " · Training day" : "")));
@@ -1521,26 +1585,35 @@ VIEWS.today = {
     const start = addDays(k, -dd.getDay());
     setHTML($("#tWeek"), Array.from({ length: 7 }, (_, i) => {
       const wk = addDays(start, i), wd = composeDay(wk), p = parseKey(wk), ev = evalDay(wd);
-      const cls = ["wd", wk === k ? "on" : "", wk === t ? "today" : "", wk > t ? "future" : "", ev.hit ? "hit" : ""].join(" ");
-      return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}${wk === t ? ", today" : ""}"><span class="l">${wk === t ? "Today" : "SMTWTFS"[i]}</span>${ringSVG(40, wd.goalCal ? wd.cal / wd.goalCal : 0, wd.goalPro ? wd.pro / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66, line: true })}<span class="n">${p.getDate()}</span></button>`;
+      const pt = wk >= t ? planTotals(wd) : { n: 0 };
+      const cls = ["wd", wk === k ? "on" : "", wk === t ? "today" : "", wk > t ? "future" : "", ev.hit ? "hit" : "", pt.n ? "planned" : ""].join(" ");
+      return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}${wk === t ? ", today" : ""}${pt.n ? ", planned" : ""}"><span class="l">${wk === t ? "Today" : "SMTWTFS"[i]}</span>${ringSVG(40, wd.goalCal ? (wk > t ? pt.cal || 0 : wd.cal) / wd.goalCal : 0, wd.goalPro ? (wk > t ? pt.pro || 0 : wd.pro) / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66, line: true })}${pt.n ? `<i class="pm" aria-hidden="true"></i>` : ""}<span class="n">${p.getDate()}</span></button>`;
     }).join(""));
-    setHTML($("#tPast"), past ? `<div class="past-bar"><span class="pb-ic">${IC.clock}</span><div class="pb-txt"><b>You’re viewing ${esc(dateShort(k))}</b><span>Anything you log now goes to this day, not today.</span></div><div class="pb-btns">${d.n ? `<button class="btn small" data-act="copyDay">Copy ${d.n} item${d.n === 1 ? "" : "s"} to today</button>` : ""}<button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : "");
-    setHTML($("#tTag"), past ? esc(dateShort(k)) : "");
+    setHTML($("#tPast"), future ? `<div class="past-bar plan-bar"><span class="pb-ic">${IC.calendar || IC.clock}</span><div class="pb-txt"><b>Planning ${esc(dateShort(k))}</b><span>Add foods to this day’s plan. Nothing is logged until the day comes.</span></div><div class="pb-btns"><button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : past ? `<div class="past-bar"><span class="pb-ic">${IC.clock}</span><div class="pb-txt"><b>You’re viewing ${esc(dateShort(k))}</b><span>Anything you log now goes to this day, not today.</span></div><div class="pb-btns">${d.n ? `<button class="btn small" data-act="copyDay">Copy ${d.n} item${d.n === 1 ? "" : "s"} to today</button>` : ""}<button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : "");
+    setHTML($("#tTag"), past || future ? esc(dateShort(k)) : "");
     const hero = $("#tHero"), svg = hero.querySelector("svg");
     const cf = d.goalCal ? d.cal / d.goalCal : 0, pf = d.goalPro ? d.pro / d.goalPro : 0;
     const pl = planTotals(d), gcf = d.goalCal ? (d.cal + pl.cal) / d.goalCal : 0, gpf = d.goalPro ? (d.pro + pl.pro) / d.goalPro : 0;
     const wf = waterOn() && d.goalWater ? d.water / d.goalWater : undefined;
+
     if (first || !hero.dataset.init) { hero.dataset.init = "1"; requestAnimationFrame(() => requestAnimationFrame(() => animateTrack(svg, cf, pf, 1100, wf))); }
     else if (svg._c !== cf || svg._p !== pf || (wf !== undefined && svg._w !== wf)) animateTrack(svg, cf, pf, 950, wf);
     setGhost(svg, cf, gcf, pf, gpf, pl.n > 0);
-    setHTML($("#tPlanLine"), pl.n && !past ? `<span class="hp-k">With your plan</span> ${d.calMode === "atleast" ? (d.goalCal - d.cal - pl.cal > 0 ? fmt(d.goalCal - d.cal - pl.cal) + " cal to go" : "calories done") : fmt(d.cal + pl.cal) + " cal"}${d.goalPro - d.pro - pl.pro > 0 ? ` · ${fmtG(d.goalPro - d.pro - pl.pro)} protein to go` : " · protein done"}` : "");
+    setHTML($("#tPlanLine"), pl.n && !past ? `<span class="hp-k">${future ? "Planned" : "With your plan"}</span> ${d.calMode === "atleast" ? (d.goalCal - d.cal - pl.cal > 0 ? fmt(d.goalCal - d.cal - pl.cal) + " cal to go" : "calories done") : fmt(d.cal + pl.cal) + " cal"}${d.goalPro - d.pro - pl.pro > 0 ? ` · ${fmtG(d.goalPro - d.pro - pl.pro)} protein to go` : " · protein done"}` : "");
     const left = d.goalCal - d.cal, pleft = d.goalPro - d.pro;
     let lbl;
     if (d.calMode === "atleast") lbl = left > 0 ? "calories to go" : left === 0 ? "right on your goal" : "past your goal";
     else lbl = left >= 0 ? "calories left" : "calories over";
-    tweenNum($("#tBig"), Math.abs(left), v => (d.calMode === "atleast" && left < 0 ? "+" : "") + fmt(v));
-    setHTML($("#tLbl"), lbl);
-    setHTML($("#tPro"), pleft > 0 ? `${fmtG(pleft)} protein to go` : d.goalPro > 0 ? "Protein goal hit" : "");
+    if (future) {
+      const lc = d.goalCal - pl.cal, lp = d.goalPro - pl.pro;
+      tweenNum($("#tBig"), Math.abs(lc), v => (lc < 0 ? "+" : "") + fmt(v));
+      setHTML($("#tLbl"), lc >= 0 ? "cal left to plan" : "cal over your goal");
+      setHTML($("#tPro"), lp > 0 ? `${fmtG(lp)} protein to plan` : "Protein is covered");
+    } else {
+      tweenNum($("#tBig"), Math.abs(left), v => (d.calMode === "atleast" && left < 0 ? "+" : "") + fmt(v));
+      setHTML($("#tLbl"), lbl);
+      setHTML($("#tPro"), pleft > 0 ? `${fmtG(pleft)} protein to go` : d.goalPro > 0 ? "Protein goal hit" : "");
+    }
     const pct = v => `<span class="pct">${Math.round(v * 100)}%</span>`;
     setHTML($("#tStats"), `<div class="stat cal"><div class="k"><span class="dot"></span>Calories${pct(cf)}</div><div class="v num">${fmt(d.cal)} <small>/ ${fmt(d.goalCal)}</small></div><div class="lane-bar"><i style="width:${Math.min(100, cf * 100)}%"></i></div></div>
       <div class="stat pro"><div class="k"><span class="dot"></span>Protein${pct(pf)}</div><div class="v num">${fmt(d.pro)} <small>/ ${fmt(d.goalPro)} g</small></div><div class="lane-bar"><i style="width:${Math.min(100, pf * 100)}%"></i></div></div>
@@ -1550,7 +1623,7 @@ VIEWS.today = {
     const tr = trainSettings();
     setHTML($("#tTools"), `${tr.on ? `<button class="chip ${d.training ? "on" : ""}" data-act="toggleTraining" aria-pressed="${d.training}">💪 Training day</button>` : ""}<button class="chip" data-act="dayGoals">${d.custom ? "Custom goal for this day" : past ? "Adjust this day’s goal" : "Adjust today’s goal"}</button>`);
     setHTML($("#tNudge"), nudgeHTML(d));
-    setHTML($("#tFridge"), past ? "" : fridgeHTML(d));
+    setHTML($("#tFridge"), past || future ? "" : fridgeHTML(d));
     setHTML($("#tPlan"), planHTML(d));
 
     setHTML($("#tLog"), logHTML(d, k));
@@ -1606,6 +1679,7 @@ function plansFor(d) {
   planMemo = { key, plans: out };
   return out;
 }
+const planDate = () => S.view === "today" && S.date >= todayKey() ? S.date : todayKey();
 function planTotals(d) { const p = (d && d.plan) || []; return { n: p.length, cal: p.reduce((a, x) => a + num(x.cal), 0), pro: p.reduce((a, x) => a + num(x.pro), 0) }; }
 function planItemFrom(f, qty, unit) {
   const n = f.kind === "meal" ? { cal: num(f.cal) * qty, pro: num(f.pro) * qty } : nutrFor(f, qty, unit), pi = pieceInfo(f);
@@ -1621,21 +1695,22 @@ function addToPlan(items, date) {
   toast(items.length === 1 ? `Added ${items[0].name} to your plan` : `Added ${items.length} items to your plan`);
 }
 function planHTML(d) {
-  if (d.date !== todayKey()) return "";
-  const R = d.goalCal - d.cal, P = d.goalPro - d.pro, h = new Date().getHours(), evening = h >= 20 && d.n > 0;
+  if (d.date < todayKey()) return "";
+  const future = d.date > todayKey();
+  const R = d.goalCal - d.cal, P = d.goalPro - d.pro, h = new Date().getHours(), evening = !future && h >= 20 && d.n > 0;
   const plan = d.plan, pt = planTotals(d), tc = d.cal + pt.cal, tp = d.pro + pt.pro;
   const closesC = d.calMode === "under" ? tc <= d.goalCal : d.calMode === "near" ? Math.abs(tc - d.goalCal) <= d.goalCal * num(d.tol) / 100 : tc >= d.goalCal;
   const closesP = tp >= d.goalPro;
-  let h3 = evening ? "Tonight’s plan" : "Plan the rest of today", sub;
+  let h3 = future ? `Plan for ${dayName(d.date)}` : evening ? "Tonight’s plan" : "Plan the rest of today", sub;
   if (plan.length) sub = closesC && closesP ? "This plan closes both lanes." : `With this plan you’d still be ${[!closesC && d.calMode !== "under" ? fmt(Math.max(0, d.goalCal - tc)) + " cal" : "", !closesP ? fmtG(Math.max(0, d.goalPro - tp)) + " protein" : ""].filter(Boolean).join(" and ") || "over your calorie goal"}${!closesC && d.calMode !== "under" || !closesP ? " short" : ""}.`;
   else if (R <= 60 && P <= 4) sub = evening ? `You closed both lanes today: ${fmt(d.cal)} cal and ${fmtG(d.pro)} protein.` : "Both lanes are closed. Nice work.";
-  else sub = "Try foods here before you eat them. Nothing is logged until you say so.";
+  else sub = future ? "Plan this day’s meals ahead. When the day comes, check items off as you eat them." : "Try foods here before you eat them. Nothing is logged until you say so.";
   let body = "";
   if (plan.length) {
-    body += `<div class="plan-list">${plan.map(x => `<div class="plan-item"><span class="em">${esc(x.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.name)}</div><div class="f-sub">${esc(qtyText({ serving: x.srv, pcOne: x.pcOne, pcMany: x.pcMany, wu: x.wu }, x.qty, x.unit))} · ${fmt(x.cal)} cal · <b class="pro">${fmtG(x.pro)}</b></div></div><div class="pi-act"><button class="icon-btn ok" data-act="planAte" data-id="${esc(x.id)}" aria-label="I ate ${esc(x.name)}" title="I ate it">${IC.check}</button><button class="icon-btn plain" data-act="planDrop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)} from plan" title="Remove">${IC.close}</button></div></div>`).join("")}</div>
-      <div class="plan-sum num"><div><span>Planned</span><b>${fmt(pt.cal)} cal · <b class="pro">${fmtG(pt.pro)}</b></b></div><div><span>Day with plan</span><b>${fmt(tc)} cal · <b class="pro">${fmtG(tp)}</b></b></div></div>`;
+    body += `<div class="plan-list">${plan.map(x => `<div class="plan-item"><span class="em">${esc(x.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.name)}</div><div class="f-sub">${esc(qtyText({ serving: x.srv, pcOne: x.pcOne, pcMany: x.pcMany, wu: x.wu }, x.qty, x.unit))} · ${fmt(x.cal)} cal · <b class="pro">${fmtG(x.pro)}</b></div></div><div class="pi-act">${future ? "" : `<button class="icon-btn ok" data-act="planAte" data-id="${esc(x.id)}" aria-label="I ate ${esc(x.name)}" title="I ate it">${IC.check}</button>`}<button class="icon-btn plain" data-act="planDrop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)} from plan" title="Remove">${IC.close}</button></div></div>`).join("")}</div>
+      <div class="plan-sum num"><div><span>Planned</span><b>${fmt(pt.cal)} cal · <b class="pro">${fmtG(pt.pro)}</b></b></div>${future ? `<div><span>Left to plan</span><b>${fmt(Math.max(0, d.goalCal - tc))} cal · <b class="pro">${fmtG(Math.max(0, d.goalPro - tp))}</b></b></div>` : `<div><span>Day with plan</span><b>${fmt(tc)} cal · <b class="pro">${fmtG(tp)}</b></b></div>`}</div>`;
   }
-  const showIdea = !(R <= 60 && P <= 4) && !(plan.length && closesC && closesP) && foodsList().filter(f => f.kind !== "meal").length >= 3 && (evening || R <= 1300 || h >= 15 || plan.length);
+  const showIdea = !(R <= 60 && P <= 4) && !(plan.length && closesC && closesP) && foodsList().filter(f => f.kind !== "meal").length >= 3 && (future ? plan.length > 0 && R - pt.cal <= 1300 : (evening || R <= 1300 || h >= 15 || plan.length));
   if (showIdea) {
     const ideas = plansFor({ ...d, cal: tc, pro: tp });
     if (ideas.length) {
@@ -1646,7 +1721,7 @@ function planHTML(d) {
     }
   }
   return `<section class="card planner${evening ? " recap" : ""}"><div class="card-h"><h3>${h3}</h3><p>${esc(sub)}</p></div>${body}
-    <div class="plan-btns"><button class="btn small ${plan.length ? "" : "block"}" data-act="openPlan">${IC.plus}Add food to plan</button>${plan.length ? `<button class="btn small primary" data-act="planLogAll">I ate it all</button>` : ""}</div>${plan.length ? `<button class="link plan-clear" data-act="planClear">Clear plan</button>` : ""}</section>`;
+    <div class="plan-btns"><button class="btn small ${plan.length ? "" : "block"}" data-act="openPlan">${IC.plus}Add food to plan</button>${plan.length && !future ? `<button class="btn small primary" data-act="planLogAll">I ate it all</button>` : ""}${plan.length ? `<button class="btn small" data-act="planCopy">Copy to other days</button>` : ""}</div>${plan.length ? `<button class="link plan-clear" data-act="planClear">Clear plan</button>` : ""}</section>`;
 }
 function fridgeList() { return foodsList().filter(f => { const b = batchOf(f); return b && num(b.left) >= 0.25; }).sort((a, b) => String(a.batch.made).localeCompare(String(b.batch.made))); }
 function ageDays(k) { return k ? Math.round((parseKey(todayKey()) - parseKey(k)) / 864e5) : 0; }
@@ -1703,6 +1778,35 @@ function openWaterEntry(id) {
     <div class="group" style="margin-top:14px"><div class="row"><span class="lbl">Amount</span><input id="weMl" data-in="weMl" inputmode="decimal" value="${num(x.ml)}" class="short"><span class="unit">mL</span></div>
     <div class="row"><span class="lbl">Time</span><input id="weTime" type="time" value="${pad(tm.getHours())}:${pad(tm.getMinutes())}"></div></div>
     <button class="btn danger block" style="margin-top:18px" data-act="weDelete">Delete</button></div>`, onClose: () => { WE = null; } });
+}
+function openPlanCopy() {
+  const from = planDate(), t = todayKey(), items = composeDay(from).plan;
+  const days = Array.from({ length: 14 }, (_, i) => addDays(t, i)).filter(k => k !== from);
+  openSheet({ id: "planCopy", cls: "small", html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Copy plan</h2><span></span></div></div>
+    <div class="sheet-body"><p class="hint center" style="margin:0 6px 12px">Add ${dayName(from) === "Today" ? "today’s" : esc(dayName(from)) + "’s"} ${items.length} planned item${items.length === 1 ? "" : "s"} (${fmt(items.reduce((a, x) => a + num(x.cal), 0))} cal) to these days. Anything already planned there stays.</p>
+    <div class="pc-days" id="pcDays">${days.map(k => { const p = parseKey(k), n = composeDay(k).plan.length; return `<button class="pc-day" data-act="pcDay" data-k="${k}"><span>${k === t ? "Today" : p.toLocaleDateString("en-US", { weekday: "short" })}</span><b>${p.getDate()}</b>${n ? `<small>${n} planned</small>` : "<small>&nbsp;</small>"}</button>`; }).join("")}</div>
+    <button class="btn primary block" id="pcGo" data-act="pcGo" disabled style="margin-top:14px">Pick days</button></div>` });
+}
+let GD = null;
+function openGuide(foodId, fromEE) {
+  const f = getFood(foodId); if (!f) return;
+  const qty = fromEE ? EE.qty : ADD ? ADD.qty : 1, unit = fromEE ? EE.unit : ADD ? ADD.unit : "srv", p = portionGuide(f, qty, unit), pi = pieceInfo(f);
+  GD = { id: foodId, fromEE };
+  const row = (em, k, v) => `<div class="hg-row"><span class="hg-em">${em}</span><span class="hg-k">${k}</span><span class="hg-v">${v}</span></div>`;
+  openSheet({ id: "guide", cls: "small tall", html: `<div class="sheet-top"><div class="navbar"><span></span><h2>How much is this?</h2><button class="link" data-act="closeSheet">Done</button></div></div>
+    <div class="sheet-body">
+      ${p ? `<div class="pg-hero"><span class="pg-big">${p.em}</span><div><b>${esc(unit === "srv" && (!f.serving || f.serving === "1 serving") ? `${fmtQty(qty)} serving${num(qty) === 1 ? "" : "s"}` : qtyText(f, qty, unit))} of ${esc(f.name)}</b>${p.text ? `<span>is about ${esc(p.text)}</span>` : ""}${p.oz ? `<small>${esc(p.oz)}</small>` : ""}</div></div>` : `<p class="hint">Add a serving weight to ${esc(f.name)} to see what an amount looks like.</p>`}
+      ${!pi && num(f.grams) > 0 ? `<div class="list-h">Make it countable</div>
+      <div class="group"><div class="row"><span class="lbl">Pieces in ${esc(f.serving && f.serving !== "1 serving" ? f.serving : "one serving")} (${fmt(f.grams)} ${f.wUnit === "ml" ? "mL" : "g"})</span><input id="gdN" inputmode="numeric" placeholder="6" class="short"></div>
+      <div class="row"><span class="lbl">They’re called</span><input id="gdName" placeholder="strips" class="short left"></div></div>
+      <p class="hint">Count the pieces in one serving once, say the strips in a ${fmt(f.grams)} g serving, and you can log by the piece from then on. No scale needed.</p>
+      <button class="btn block" data-act="gdSave">Log it by the piece</button>` : pi ? `<p class="hint">You can already log this by the ${esc(pi.one)}: one serving is ${pi.n} ${esc(pi.many)}.</p>` : ""}
+      <div class="list-h">Your hand as a guide</div>
+      <div class="hg">${row("✋", "Palm, no fingers", "3 oz (85 g) of meat, fish, or tofu")}${row("✊", "Fist", "1 cup of rice, pasta, cereal, or fruit")}${row("🤲", "Cupped hand", "1 oz (28 g) of nuts, or about ½ cup")}${row("👍", "Thumb", "1 tbsp of peanut butter or dressing; 2 thumbs is about 1 oz of cheese")}${row("☝️", "Fingertip", "1 tsp of oil or butter")}</div>
+      <div class="list-h">Everyday objects</div>
+      <div class="hg">${row("🃏", "Deck of cards", "3 oz of meat")}${row("🎲", "4 dice", "1 oz of cheese")}${row("🏓", "Ping-pong ball", "2 tbsp of peanut butter")}${row("⚾", "Baseball", "1 cup")}${row("⛳", "Golf ball", "¼ cup")}</div>
+      <p class="hint">These are rough guides based on an average adult hand. To calibrate, weigh a portion once (a kitchen or deli scale works) and notice how it looks on your plate.</p>
+    </div>`, onClose: () => { GD = null; } });
 }
 function openCooked(id) {
   const f = getFood(id); if (!f) return; const n = num(f.yields) || 1;
@@ -1874,7 +1978,7 @@ function logHTML(d, k) {
   const nowSec = sectionOf(Date.now()).id;
   if (!d.n && !wl.length) {
     const sec = SECTIONS.find(s => s.id === nowSec), pe = prev.entries.filter(e => sectionOf(e.t).id === nowSec);
-    return head + `<div class="log-empty"><div class="le-mark">${logoSVG(84)}</div><p>${k === t ? "Nothing logged yet today." : "Nothing logged this day."}</p></div>`;
+    return head + `<div class="log-empty"><div class="le-mark">${logoSVG(84)}</div><p>${k > t ? "This day hasn’t happened yet. Plan it with the planner." : k === t ? "Nothing logged yet today." : "Nothing logged this day."}</p></div>`;
   }
   const now = Date.now();
   let body = "";
@@ -2172,9 +2276,10 @@ VIEWS.settings = {
 let ADD = null;
 function openAdd(opts = {}) {
   if (topSheet("add")) return;
+  if (!opts.plan && S.view === "today" && S.date > todayKey()) opts = { ...opts, plan: true, tab: opts.tab === "quick" ? "quick" : "foods" };
   const plan = !!opts.plan;
   ADD = {
-    tab: opts.tab || "foods", q: opts.q || "", date: plan ? todayKey() : (S.view === "today" ? S.date : todayKey()), expanded: null, qty: 1, unit: "srv", showAll: false, hold: 0, plan,
+    tab: opts.tab || "foods", q: opts.q || "", date: plan ? planDate() : (S.view === "today" ? S.date : todayKey()), expanded: null, qty: 1, unit: "srv", showAll: false, hold: 0, plan,
     est: { text: opts.est || "", photo: null, photoURL: null, busy: false, res: null, sel: [], err: "", ctrl: null, t0: 0 },
     plate: { c: {}, rest: false }, scan: { state: "idle", msg: "", code: null }
   };
@@ -2225,6 +2330,7 @@ function loggerHTML(f) {
     <div class="stepper"><button data-act="lgStep" data-d="-1" aria-label="Less">−</button><input id="lgQty" inputmode="decimal" value="${qty}" data-in="lgQty" aria-label="Amount" enterkeyhint="done"><button data-act="lgStep" data-d="1" aria-label="More">+</button></div>
     ${batchOf(f) && num(f.batch.left) >= 0.25 && !ADD.plan ? `<div class="lg-note">🧊 Takes from your fridge: ${fmtQty(f.batch.left)} portion${num(f.batch.left) === 1 ? "" : "s"} left</div>` : ""}
     <div class="u-line" id="lgLine">${isMeal ? "× the whole meal" : esc(unitLine(f, qty, unit))}</div>
+    ${isMeal ? "" : `<button class="pg-line" id="lgGuide" data-act="openGuide" data-id="${esc(f.id)}" aria-label="How much is this?">${guideLine(f, qty, unit) || `<span class="pg-em">✋</span><span class="pg-t">How much is a serving?</span>`}<span class="pg-q">?</span></button>`}
     <div class="presets">${(isMeal ? [0.5, 1, 1.5, 2, 3] : unitPresets(f, unit)).map(p => `<button class="${num(qty) === p ? "on" : ""}" data-act="lgPreset" data-v="${p}">${isMeal ? fmtQty(p) : presetLabel(f, unit, p)}</button>`).join("")}</div>
     <div class="logger-foot"><span class="live num" id="lgLive">${fmt(n.cal)} cal · <b>${fmtG(n.pro)}</b></span><button class="btn primary" data-act="lgLog" data-id="${esc(f.id)}">${ADD.plan ? "Add to plan" : "Log it"}</button></div>
   </div>`;
@@ -3102,7 +3208,7 @@ function renderEE() {
     <div class="ed-hero"><span class="ed-emoji" style="display:grid;place-items:center">${esc(e.emoji || "🍽️")}</span><input class="ed-name" data-in="eeName" value="${esc(e.name)}" aria-label="Name"></div>
     ${food ? `<div class="logger" style="border-radius:16px;background:var(--cell)">
       ${unitSeg(food, EE.unit, "eeUnit")}
-      <div class="stepper"><button data-act="eeStep" data-d="-1" aria-label="Less">−</button><input id="eeQty" inputmode="decimal" value="${EE.qty}" data-in="eeQty" aria-label="Amount"><button data-act="eeStep" data-d="1" aria-label="More">+</button></div><div class="u-line" id="eeLine">${esc(unitLine(food, EE.qty, EE.unit))}</div>
+      <div class="stepper"><button data-act="eeStep" data-d="-1" aria-label="Less">−</button><input id="eeQty" inputmode="decimal" value="${EE.qty}" data-in="eeQty" aria-label="Amount"><button data-act="eeStep" data-d="1" aria-label="More">+</button></div><div class="u-line" id="eeLine">${esc(unitLine(food, EE.qty, EE.unit))}</div>${food.kind !== "meal" ? `<button class="pg-line" id="eeGuide" data-act="openGuide" data-id="${esc(food.id)}" data-ee="1">${guideLine(food, EE.qty, EE.unit) || `<span class="pg-em">✋</span><span class="pg-t">How much is a serving?</span>`}<span class="pg-q">?</span></button>` : ""}
     </div>` : ""}
     <div class="group" style="margin-top:14px">
       <div class="row"><span class="lbl">Calories</span><input id="eeCal" data-in="eeCal" inputmode="decimal" value="${e.cal}"></div>
@@ -3122,6 +3228,7 @@ function eeRecalc() {
   if (!EE || !EE.food) return;
   const n = nutrFor(EE.food, num(EE.qty), EE.unit);
   EE.e.cal = r0(n.cal); EE.e.pro = r1(n.pro);
+  { const g = $("#eeGuide"), h = EE.food && guideLine(EE.food, EE.qty, EE.unit); if (g && h) g.innerHTML = h + `<span class="pg-q">?</span>`; }
   const c = $("#eeCal"), p = $("#eePro"), l = $("#eeLine"); if (c) c.value = EE.e.cal; if (p) p.value = EE.e.pro; if (l) l.textContent = unitLine(EE.food, EE.qty, EE.unit);
 }
 
@@ -3596,11 +3703,30 @@ const ACT = {
   chooseImport: () => { closeSheet(topSheet("chooser")); openImport("foods"); },
   addBack: () => { if (!ADD) return; ADD.tab = "foods"; ADD.expanded = null; renderAddTop(); renderAddBody(); $("#addBody").scrollTop = 0; },
   addShowAll: () => { ADD.showAll = true; renderAddBody(true); },
-  planQuick: el => { const f = getFood(el.dataset.id); if (!f) return; const q = el.dataset.qty ? { qty: num(el.dataset.qty), unit: el.dataset.unit || "srv" } : defaultQty(f); ADD.hold = Date.now() + 1400; addToPlan([planItemFrom(f, q.qty, q.unit)]); flashPlus(el); },
+  planQuick: el => { const f = getFood(el.dataset.id); if (!f) return; const q = el.dataset.qty ? { qty: num(el.dataset.qty), unit: el.dataset.unit || "srv" } : defaultQty(f); ADD.hold = Date.now() + 1400; addToPlan([planItemFrom(f, q.qty, q.unit)], ADD.date); flashPlus(el); },
   openPlan: () => openAdd({ plan: true }),
-  planIdeaAdd: () => { const d = composeDay(todayKey()), pt = planTotals(d), ideas = plansFor({ ...d, cal: d.cal + pt.cal, pro: d.pro + pt.pro }); if (!ideas.length) return; const p = ideas[S.planIdx % ideas.length]; S.planIdx = 0; addToPlan(p.items.map(x => planItemFrom(x.f, x.qty, x.unit))); },
-  planDrop: el => { const t = todayKey(), d = composeDay(t), it = d.plan.find(x => x.id === el.dataset.id); dayMeta(t, { plan: d.plan.filter(x => x.id !== el.dataset.id) }); if (it) toast(`Removed ${it.name} from your plan`, { undo: () => dayMeta(t, { plan: composeDay(t).plan.concat([it]) }) }); },
-  planClear: () => { const t = todayKey(), old = composeDay(t).plan; dayMeta(t, { plan: null }); toast("Plan cleared", { undo: () => dayMeta(t, { plan: old }) }); },
+  planCopy: () => openPlanCopy(),
+  openGuide: el => openGuide(el.dataset.id, !!el.dataset.ee),
+  gdSave: () => {
+    if (!GD) return; const f = getFood(GD.id), n = r0(evalNum($("#gdN").value)), nm = String($("#gdName").value || "").trim().toLowerCase();
+    if (!f || !(n >= 2 && n <= 200)) { toast("Enter how many pieces are in one serving, 2 or more."); return; }
+    if (!nm || !/[a-z]/.test(nm)) { toast("Name the pieces, like strips or slices."); return; }
+    const nf = putFood({ ...f, serving: `${n} ${nm}` });
+    closeSheet(topSheet("guide"));
+    if (ADD && ADD.expanded === f.id) { ADD.unit = "pc"; ADD.qty = n; renderAddBody(true); }
+    toast(`Now you can log ${f.name} by the ${singular(nm)}.`);
+  },
+  pcDay: el => { el.classList.toggle("on"); const n = $$("#pcDays .on").length, b = $("#pcGo"); if (b) { b.disabled = !n; b.textContent = n ? `Copy to ${n} day${n === 1 ? "" : "s"}` : "Pick days"; } },
+  pcGo: () => {
+    const from = planDate(), items = composeDay(from).plan, days = $$("#pcDays .on").map(b => b.dataset.k); if (!items.length || !days.length) return;
+    days.forEach(k => dayMeta(k, { plan: composeDay(k).plan.concat(items.map(x => ({ ...x, id: uid() }))) }));
+    closeSheet(topSheet("planCopy")); toast(`Copied ${items.length} item${items.length === 1 ? "" : "s"} to ${days.length} day${days.length === 1 ? "" : "s"}`);
+  },
+  weekPrev: () => shiftDay(-7),
+  weekNext: () => shiftDay(7),
+  planIdeaAdd: () => { const pd = planDate(), d = composeDay(pd), pt = planTotals(d), ideas = plansFor({ ...d, cal: d.cal + pt.cal, pro: d.pro + pt.pro }); if (!ideas.length) return; const p = ideas[S.planIdx % ideas.length]; S.planIdx = 0; addToPlan(p.items.map(x => planItemFrom(x.f, x.qty, x.unit)), pd); },
+  planDrop: el => { const t = planDate(), d = composeDay(t), it = d.plan.find(x => x.id === el.dataset.id); dayMeta(t, { plan: d.plan.filter(x => x.id !== el.dataset.id) }); if (it) toast(`Removed ${it.name} from your plan`, { undo: () => dayMeta(t, { plan: composeDay(t).plan.concat([it]) }) }); },
+  planClear: () => { const t = planDate(), old = composeDay(t).plan; dayMeta(t, { plan: null }); toast("Plan cleared", { undo: () => dayMeta(t, { plan: old }) }); },
   planAte: el => { const t = todayKey(), d = composeDay(t), it = d.plan.find(x => x.id === el.dataset.id); if (!it) return; dayMeta(t, { plan: d.plan.filter(x => x.id !== it.id) }); planToLog(it, t); },
   planLogAll: () => { const t = todayKey(), d = composeDay(t), items = d.plan; if (!items.length) return; dayMeta(t, { plan: null }); items.forEach((it, i) => planToLog(it, t, true, i)); toast(`Logged ${items.length} planned item${items.length === 1 ? "" : "s"}`); },
   addToday: () => { ADD.date = todayKey(); S.date = ADD.date; renderAddTop(); render(); toast("Now logging to today"); },
@@ -3617,7 +3743,7 @@ const ACT = {
   lgLog: el => {
     const f = getFood(el.dataset.id); if (!f) return;
     ADD.hold = Date.now() + 1400;
-    if (ADD.plan) { addToPlan([planItemFrom(f, ADD.qty, ADD.unit)]); ADD.expanded = null; renderAddBody(true); return; }
+    if (ADD.plan) { addToPlan([planItemFrom(f, ADD.qty, ADD.unit)], ADD.date); ADD.expanded = null; renderAddBody(true); return; }
     if (f.kind === "meal") logMeal(f, ADD.qty, null, ADD.date);
     else if (!logFood(f, ADD.qty, ADD.unit, null, ADD.date)) return;
     ADD.expanded = null; if (ADD.scan.state === "found") ADD.scan = { state: "idle" };
@@ -3635,7 +3761,7 @@ const ACT = {
       const f = putFood({ id: uid(), name, emoji: guessEmoji(name), kind: "food", serving: "1 serving", grams: null, cal: r0(c), pro: r1(p), place: "", fav: false, barcode: "", uses: 1, lastQty: 1, lastUnit: "srv", lastUsed: Date.now(), created: Date.now() });
       foodId = f.id;
     }
-    if (ADD.plan) { addToPlan([{ id: uid(), foodId, name: name || "Quick add", emoji: foodId ? guessEmoji(name) : "⚡", qty: 1, unit: "srv", srv: foodId ? "1 serving" : "", cal: r0(c), pro: r1(p) }]); $("#qName").value = ""; $("#qCal").value = ""; $("#qPro").value = ""; ADD.tab = "foods"; renderAddTop(); renderAddBody(); return; }
+    if (ADD.plan) { addToPlan([{ id: uid(), foodId, name: name || "Quick add", emoji: foodId ? guessEmoji(name) : "⚡", qty: 1, unit: "srv", srv: foodId ? "1 serving" : "", cal: r0(c), pro: r1(p) }], ADD.date); $("#qName").value = ""; $("#qCal").value = ""; $("#qPro").value = ""; ADD.tab = "foods"; renderAddTop(); renderAddBody(); return; }
     const d = ADD.date, e = logCustom(d, null, name || "Quick add", foodId ? guessEmoji(name) : "⚡", c, p, foodId ? { foodId, qty: 1, srv: "1 serving" } : {});
     toast(`Logged ${e.name}`, { undo: () => delEntry(d, e.id) });
     $("#qName").value = ""; $("#qCal").value = ""; $("#qPro").value = ""; $("#qSave").checked = false; ADD.q = ""; const aq = $("#addQ"); if (aq) aq.value = "";
@@ -3835,6 +3961,7 @@ const IN = {
     const f = getFood(ADD.expanded); if (!f) return; const q = evalNum(el.value); ADD.qty = q > 0 ? q : 0;
     const n = f.kind === "meal" ? { cal: num(f.cal) * ADD.qty, pro: num(f.pro) * ADD.qty } : nutrFor(f, ADD.qty, ADD.unit); const live = $("#lgLive"); if (live) live.innerHTML = `${fmt(n.cal)} cal · <b>${fmtG(n.pro)}</b>`;
     const ln = $("#lgLine"); if (ln && f.kind !== "meal") ln.textContent = unitLine(f, ADD.qty, ADD.unit);
+    const gl = $("#lgGuide"); if (gl && f.kind !== "meal") { const h = guideLine(f, ADD.qty, ADD.unit); if (h) gl.innerHTML = h + `<span class="pg-q">?</span>`; }
   },
   estText: el => { ADD.est.text = el.value; },
   plateRest: el => { ADD.plate.rest = el.checked; renderAddBody(true); },
@@ -5010,6 +5137,39 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .ag-t b{font-size:15px}.ag-t small{font-size:12.5px;color:var(--text2);line-height:1.35}
 .again .btn.small{pointer-events:none}
 @media (min-width: 900px){ .tcol-b{overflow:clip} .tcol-b .log{border-radius:28px} }
+</style>
+<style id="v51">
+/* week arrows: part of the strip, so nothing shifts */
+.week-nav{display:grid;grid-template-columns:28px minmax(0,1fr) 28px;align-items:center;gap:4px}
+.wk-arrow{width:28px;height:44px;border:0;border-radius:10px;background:transparent;color:var(--text3);display:grid;place-items:center}
+.wk-arrow svg{width:18px;height:18px}
+.wk-arrow:active,.wk-arrow:hover{background:var(--fill2);color:var(--text)}
+.wd{position:relative}
+.wd .pm{position:absolute;top:16px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+.wd.on .pm{box-shadow:0 0 0 2px var(--ink, #1A1838)}
+.wd.future.planned svg{opacity:.85}
+/* planning a future day */
+.main.future{--pastTint:color-mix(in srgb,var(--accent) 6%,var(--bg))}
+.past-bar.plan-bar{background:color-mix(in srgb,var(--accent) 10%,var(--cell));border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+.past-bar.plan-bar .pb-ic{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.pc-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.pc-day{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 2px;border-radius:14px;border:1px solid var(--line);background:var(--cell);color:var(--text)}
+.pc-day span{font-size:11.5px;color:var(--text2);font-weight:600}.pc-day b{font-size:17px}.pc-day small{font-size:10px;color:var(--accent);font-weight:700;white-space:nowrap}
+.pc-day.on{background:var(--accent);border-color:var(--accent);color:#fff}.pc-day.on span,.pc-day.on small{color:rgba(255,255,255,.85)}
+.planner .plan-btns{flex-wrap:wrap}
+/* portion guide */
+.pg-line{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:var(--fill2);border-radius:14px;padding:9px 10px 9px 12px;color:var(--text);margin-top:2px}
+.pg-em{font-size:20px;flex:none}
+.pg-t{flex:1;min-width:0;font-size:13.5px;font-weight:600;line-height:1.3;display:flex;flex-direction:column}
+.pg-t small{font-weight:500;color:var(--text2);font-size:12px}
+.pg-q{flex:none;width:22px;height:22px;border-radius:50%;background:var(--fill);color:var(--text2);font-weight:800;font-size:12.5px;display:grid;place-items:center}
+.pg-hero{display:flex;align-items:center;gap:14px;padding:14px;border-radius:20px;background:var(--fill2);margin-bottom:6px}
+.pg-big{font-size:44px;line-height:1}
+.pg-hero b{display:block;font-size:15.5px}.pg-hero span{display:block;font-size:15px;color:var(--text);margin-top:2px}.pg-hero small{display:block;color:var(--text2);margin-top:4px}
+.hg{background:var(--cell);border:1px solid var(--line);border-radius:18px;overflow:clip}
+.hg-row{display:grid;grid-template-columns:34px 112px 1fr;align-items:center;gap:8px;padding:10px 12px;font-size:13.5px}
+.hg-row+.hg-row{border-top:.5px solid var(--sep)}
+.hg-em{font-size:20px}.hg-k{font-weight:700}.hg-v{color:var(--text2)}
 </style>
 </body>
 </html>
