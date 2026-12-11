@@ -19,7 +19,12 @@ const C = {
   tracked: new Color("#FFFFFF", 0.08),
   today: new Color("#FF7A33"),
   cal: new Color("#FF7A33"),
-  pro: new Color("#3FD0EA")
+  pro: new Color("#3FD0EA"),
+  calDim: new Color("#FF7A33", 0.18),
+  proDim: new Color("#3FD0EA", 0.16),
+  water: new Color("#93A6FF"),
+  waterDim: new Color("#93A6FF", 0.14),
+  line: new Color("#FFFFFF", 0.5)
 };
 const KEY = { refresh: "caltrack.refreshToken", email: "caltrack.email" };
 const DEFAULTS = { goalCal: 2200, goalPro: 150, calMode: "atleast", tol: 10 };
@@ -111,7 +116,7 @@ function evalDay(s, day, date, today) {
   }
   const calOK = g.calMode === "under" ? cal <= g.goalCal : g.calMode === "near" ? Math.abs(cal - g.goalCal) <= g.goalCal * num(g.tol) / 100 : cal >= g.goalCal;
   const proOK = g.goalPro <= 0 || pro >= g.goalPro;
-  return { tracked: true, hit: calOK && proOK, calOK, proOK };
+  return { tracked: true, hit: calOK && proOK, calOK, proOK, cal, pro, goalCal: g.goalCal, goalPro: g.goalPro, calMode: g.calMode, tol: g.tol, cf: g.goalCal ? cal / g.goalCal : 0, pf: g.goalPro ? pro / g.goalPro : 0 };
 }
 async function loadMonth() {
   const auth = await freshToken();
@@ -126,13 +131,60 @@ async function loadMonth() {
   while (status[k] && status[k].hit) { streak++; k = addDays(k, -1); }
   let hits = 0, tracked = 0;
   for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) { const st = status[dkey(new Date(y, m, d))]; if (st && st.tracked) { tracked++; if (st.hit) hits++; } }
-  const data = { y, m, today, status, streak, hits, tracked, at: Date.now() };
+  const td = days[today] || {}, te = status[today] && status[today].tracked ? status[today] : { ...evalDay(s, { entries: { x: { cal: 0, pro: 0 } } , gCal: td.gCal, gPro: td.gPro, training: td.training }, today, today), cal: 0, pro: 0, cf: 0, pf: 0 };
+  const todayData = { cal: te.cal || 0, pro: te.pro || 0, goalCal: te.goalCal, goalPro: te.goalPro, calMode: te.calMode, calOK: !!te.calOK && te.tracked !== false && (te.cal || 0) > 0, proOK: !!te.proOK && (te.pro || 0) > 0,
+    water: Object.values(td.water || {}).reduce((a, x) => a + num(x && x.ml), 0), waterGoal: num(s.waterGoal) || 3000, waterOn: s.waterOn !== false };
+  const data = { y, m, today, status, streak, hits, tracked, todayData, at: Date.now() };
   try { fm.writeString(cachePath, JSON.stringify(data)); } catch (e) {}
   return data;
 }
 const fm = FileManager.local();
 const cachePath = fm.joinPath(fm.documentsDirectory(), "caltrack-month.json");
 function readCache() { try { if (fm.fileExists(cachePath)) return JSON.parse(fm.readString(cachePath)); } catch (e) {} return null; }
+
+// ---------- tracks ----------
+function stadiumPoints(x, y, w, h, n = 160) {
+  const r = h / 2, cx = x + w / 2, L1 = w / 2 - r, La = Math.PI * r, L2 = w - 2 * r, total = 2 * L1 + 2 * La + L2, pts = [];
+  for (let i = 0; i <= n; i++) {
+    const s = total * i / n; let px, py;
+    if (s <= L1) { px = cx + s; py = y; }
+    else if (s <= L1 + La) { const a = (s - L1) / r; px = x + w - r + r * Math.sin(a); py = y + r - r * Math.cos(a); }
+    else if (s <= L1 + La + L2) { px = x + w - r - (s - L1 - La); py = y + h; }
+    else if (s <= L1 + 2 * La + L2) { const a = (s - L1 - La - L2) / r; px = x + r - r * Math.sin(a); py = y + r + r * Math.cos(a); }
+    else { px = x + r + (s - L1 - 2 * La - L2); py = y; }
+    pts.push(new Point(px, py));
+  }
+  return pts;
+}
+function strokeLine(ctx, pts, color, width) { if (pts.length < 2) return; const p = new Path(); p.addLines(pts); ctx.addPath(p); ctx.setStrokeColor(color); ctx.setLineWidth(width); ctx.strokePath(); }
+function part(pts, to) { const b = Math.round(Math.max(0, Math.min(1, to)) * (pts.length - 1)); return b >= 1 ? pts.slice(0, b + 1) : []; }
+function miniTrack(ctx, x, y, w, cf, pf, hitC, hitP) {
+  const h = w * 0.62, sw = w * 0.12, gap = w * 0.04, i1 = sw / 2, i2 = i1 + sw + gap;
+  const o = stadiumPoints(x + i1, y + i1, w - 2 * i1, h - 2 * i1), n = stadiumPoints(x + i2, y + i2, w - 2 * i2, h - 2 * i2);
+  strokeLine(ctx, o, C.calDim, sw); strokeLine(ctx, n, C.proDim, sw);
+  strokeLine(ctx, part(o, cf), hitC ? C.hit : C.cal, sw); strokeLine(ctx, part(n, pf), hitP ? C.hit : C.pro, sw);
+  ctx.setFillColor(new Color("#FFFFFF", 0.7)); ctx.fillRect(new Rect(x + w / 2 - 0.5, y, 1, i2 + sw / 2));
+  return h;
+}
+function drawToday(W, t) {
+  const three = t.waterOn, H = Math.round(W * (three ? 0.7 : 0.656));
+  const ctx = new DrawContext(); ctx.size = new Size(W, H); ctx.opaque = false; ctx.respectScreenScale = true;
+  const sw = W * (three ? 0.054 : 0.068), gap = W * (three ? 0.014 : 0.019), ins = [sw / 2, sw / 2 + sw + gap, sw / 2 + 2 * (sw + gap)].slice(0, three ? 3 : 2);
+  const fr = [t.goalCal ? t.cal / t.goalCal : 0, t.goalPro ? t.pro / t.goalPro : 0, t.waterGoal ? t.water / t.waterGoal : 0];
+  const hit = [t.calOK, t.proOK, t.water >= t.waterGoal && t.waterGoal > 0], cols = [C.cal, C.pro, C.water], dims = [C.calDim, C.proDim, C.waterDim];
+  ins.forEach((i, k) => { const pts = stadiumPoints(i, i, W - 2 * i, H - 2 * i, 300); strokeLine(ctx, pts, dims[k], sw); strokeLine(ctx, part(pts, fr[k]), hit[k] ? C.hit : cols[k], sw); });
+  const last = ins[ins.length - 1], edgeI = last + sw / 2 + 0.5, lw = Math.max(0.8, W / 320);
+  strokeLine(ctx, stadiumPoints(0.5, 0.5, W - 1, H - 1, 300), C.line, lw);
+  ins.slice(0, -1).forEach(i => { const m = i + sw / 2 + gap / 2; strokeLine(ctx, stadiumPoints(m, m, W - 2 * m, H - 2 * m, 300), C.line, lw); });
+  strokeLine(ctx, stadiumPoints(edgeI, edgeI, W - 2 * edgeI, H - 2 * edgeI, 300), C.line, lw);
+  ctx.setFillColor(C.text); ctx.fillRect(new Rect(W / 2 - lw, 0, lw * 2.2, edgeI));
+  const left = t.goalCal - t.cal, innerH = H - 2 * edgeI;
+  ctx.setTextAlignedCenter(); ctx.setTextColor(C.text); ctx.setFont(Font.heavySystemFont(innerH * 0.34));
+  ctx.drawTextInRect(t.calMode === "atleast" && left < 0 ? "+" + Math.round(-left).toLocaleString("en-US") : Math.round(Math.abs(left)).toLocaleString("en-US"), new Rect(edgeI, edgeI + innerH * 0.12, W - 2 * edgeI, innerH * 0.46));
+  ctx.setTextAlignedCenter(); ctx.setTextColor(C.text2); ctx.setFont(Font.semiboldSystemFont(innerH * 0.15));
+  ctx.drawTextInRect(t.calMode === "atleast" ? (left > 0 ? "cal to go" : "past goal") : left >= 0 ? "cal left" : "cal over", new Rect(edgeI, edgeI + innerH * 0.56, W - 2 * edgeI, innerH * 0.24));
+  return ctx.getImage();
+}
 
 // ---------- drawing the calendar ----------
 function drawCalendar(data, W, H, opts = {}) {
@@ -149,25 +201,25 @@ function drawCalendar(data, W, H, opts = {}) {
   for (let d = 1; d <= days; d++) {
     const idx = first + d - 1, col = idx % 7, row = Math.floor(idx / 7);
     const x = col * (cw + gap), yy = headH + row * (ch + gap), k = dkey(new Date(y, m, d)), st = status[k] || { tracked: false };
-    const rect = new Rect(x, yy, cw, ch), p = new Path(); p.addRoundedRect(rect, r, r);
-    const future = k > today;
-    if (st.hit) { ctx.addPath(p); ctx.setFillColor(C.hit); ctx.fillPath(); }
-    else if (st.tracked) { ctx.addPath(p); ctx.setFillColor(C.tracked); ctx.fillPath(); }
-    if (k === today) { const q = new Path(); q.addRoundedRect(new Rect(x + 1, yy + 1, cw - 2, ch - 2), r, r); ctx.addPath(q); ctx.setStrokeColor(C.today); ctx.setLineWidth(Math.max(1.5, cw * 0.06)); ctx.strokePath(); }
+    const future = k > today, tw = cw * 0.86, tx = x + (cw - tw) / 2, numH = opts.numbers ? ch * 0.32 : 0, ty = yy + Math.max(1, (ch - numH - tw * 0.62) / 2);
+    if (k === today) { const q = new Path(); q.addRoundedRect(new Rect(x + 0.5, yy + 0.5, cw - 1, ch - 1), r, r); ctx.addPath(q); ctx.setStrokeColor(C.today); ctx.setLineWidth(Math.max(1.2, cw * 0.05)); ctx.strokePath(); }
+    if (future) {
+      const tp = new Path(); const th = tw * 0.62; tp.addRoundedRect(new Rect(tx, ty, tw, th), th / 2, th / 2); ctx.addPath(tp); ctx.setStrokeColor(C.text3); ctx.setLineWidth(Math.max(0.8, tw * 0.05)); ctx.strokePath();
+    } else {
+      miniTrack(ctx, tx, ty, tw, st.cf || 0, st.pf || 0, st.tracked && st.calOK, st.tracked && st.proOK);
+    }
+    if (st.hit) {
+      const s = cw * 0.3, cx = x + cw - s * 0.5, cy = yy + s * 0.5;
+      const c = new Path(); c.addEllipse(new Rect(cx - s / 2, cy - s / 2, s, s)); ctx.addPath(c); ctx.setFillColor(C.hit); ctx.fillPath();
+      const tk = new Path(); tk.addLines([new Point(cx - s * 0.24, cy), new Point(cx - s * 0.06, cy + s * 0.18), new Point(cx + s * 0.25, cy - s * 0.18)]);
+      ctx.addPath(tk); ctx.setStrokeColor(C.hitText); ctx.setLineWidth(Math.max(1, s * 0.16)); ctx.strokePath();
+    }
     if (opts.numbers) {
-      const fs = ch * 0.38;
+      const fs = numH * 0.8;
       ctx.setFont(st.hit ? Font.heavySystemFont(fs) : Font.semiboldSystemFont(fs));
-      ctx.setTextColor(st.hit ? C.hitText : future ? C.text3 : st.tracked ? C.text : C.text2);
+      ctx.setTextColor(k === today ? C.today : st.hit ? C.hit : future ? C.text3 : st.tracked ? C.text : C.text2);
       ctx.setTextAlignedCenter();
-      ctx.drawTextInRect(String(d), new Rect(x, yy + ch / 2 - fs * 0.62, cw, fs * 1.3));
-      if (st.hit) {
-        const s = cw * 0.2, cx = x + cw - s * 0.95, cy = yy + s * 0.95;
-        const c = new Path(); c.addEllipse(new Rect(cx - s / 2, cy - s / 2, s, s)); ctx.addPath(c); ctx.setFillColor(C.hitText); ctx.fillPath();
-        const t = new Path(); t.addLines([new Point(cx - s * 0.22, cy), new Point(cx - s * 0.05, cy + s * 0.17), new Point(cx + s * 0.24, cy - s * 0.17)]);
-        ctx.addPath(t); ctx.setStrokeColor(C.hit); ctx.setLineWidth(Math.max(1, s * 0.16)); ctx.strokePath();
-      }
-    } else if (!st.tracked && !future) {
-      const dot = new Path(); const s = Math.min(cw, ch) * 0.18; dot.addEllipse(new Rect(x + cw / 2 - s / 2, yy + ch / 2 - s / 2, s, s)); ctx.addPath(dot); ctx.setFillColor(C.text3); ctx.fillPath();
+      ctx.drawTextInRect(String(d), new Rect(x, yy + ch - numH, cw, numH));
     }
   }
   return ctx.getImage();
@@ -183,7 +235,7 @@ function largeWidget(data, stale) {
   line(head, MONTHS[data.m], Font.heavySystemFont(20), C.text); head.addSpacer();
   line(head, data.streak ? `🔥 ${data.streak}-day streak` : summaryText(data), Font.semiboldSystemFont(12), data.streak ? C.today : C.text2);
   w.addSpacer(10);
-  const img = w.addImage(drawCalendar(data, 600, 520, { dow: true, numbers: true })); img.imageSize = new Size(300, 260); img.centerAlignImage();
+  const img = w.addImage(drawCalendar(data, 600, 560, { dow: true, numbers: true })); img.imageSize = new Size(300, 280); img.centerAlignImage();
   w.addSpacer(8);
   const foot = w.addStack(); foot.centerAlignContent();
   line(foot, `● ${summaryText(data)} this month`, Font.semiboldSystemFont(11), C.hit); foot.addSpacer();
@@ -191,16 +243,18 @@ function largeWidget(data, stale) {
   return w;
 }
 function mediumWidget(data, stale) {
-  const w = base_(); w.setPadding(14, 16, 14, 16);
-  const row = w.addStack(); row.centerAlignContent(); row.spacing = 16;
-  const left = row.addStack(); left.layoutVertically(); left.spacing = 4;
-  line(left, MONTHS[data.m], Font.heavySystemFont(19), C.text);
-  line(left, summaryText(data), Font.boldSystemFont(14), C.hit);
-  if (data.streak) line(left, `🔥 ${data.streak}-day streak`, Font.semiboldSystemFont(12), C.today);
-  left.addSpacer();
-  line(left, stale ? "Offline" : "Hit both goals", Font.mediumSystemFont(10), C.text3);
-  row.addSpacer();
-  const img = row.addImage(drawCalendar(data, 380, 300, { dow: true, numbers: true })); img.imageSize = new Size(178, 140);
+  const w = base_(); w.setPadding(12, 14, 12, 14);
+  const row = w.addStack(); row.centerAlignContent(); row.spacing = 12;
+  const left = row.addStack(); left.layoutVertically(); left.spacing = 3;
+  const lh = left.addStack(); lh.centerAlignContent();
+  line(lh, MONTHS[data.m].slice(0, 3), Font.heavySystemFont(13), C.text); lh.addSpacer();
+  line(lh, `${data.hits}/${data.tracked}`, Font.heavySystemFont(13), C.hit);
+  const cal = left.addImage(drawCalendar(data, 340, 300, { dow: true, numbers: false })); cal.imageSize = new Size(150, 132);
+  const right = row.addStack(); right.layoutVertically(); right.centerAlignContent(); right.spacing = 4;
+  const tr = right.addImage(drawToday(300, data.todayData)); tr.imageSize = new Size(146, data.todayData.waterOn ? 102 : 96);
+  const t = data.todayData, pl = t.goalPro - t.pro;
+  line(right, pl > 0 ? `${Math.round(pl)} g protein to go` : "Protein goal hit", Font.boldSystemFont(11), t.proOK ? C.hit : C.pro);
+  line(right, data.streak ? `🔥 ${data.streak}-day streak` : stale ? "Offline" : "Today", Font.semiboldSystemFont(10), data.streak ? C.today : C.text3);
   return w;
 }
 function smallWidget(data, stale) {

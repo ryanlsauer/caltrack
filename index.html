@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-3tWsNQRqUj85UYo1F4yUzfljliueJK+3SUl7u+uusv4=' 'sha256-kJjB79N0XWl1AE8He86e6xh8p6KA0YfEc5P4Ywt5U1o=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zTQQalJZSwmzIPCyybxNADwWmN4qFUTQU4lXbcvmj3E=' 'sha256-EWSlUyT7Tx5kxxOSUIX+yEHMKzAOf5T6uIIjjETDC0E=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -434,7 +434,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "5.1";
+const APP_VERSION = "5.2";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1587,7 +1587,7 @@ VIEWS.today = {
       const wk = addDays(start, i), wd = composeDay(wk), p = parseKey(wk), ev = evalDay(wd);
       const pt = wk >= t ? planTotals(wd) : { n: 0 };
       const cls = ["wd", wk === k ? "on" : "", wk === t ? "today" : "", wk > t ? "future" : "", ev.hit ? "hit" : "", pt.n ? "planned" : ""].join(" ");
-      return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}${wk === t ? ", today" : ""}${pt.n ? ", planned" : ""}"><span class="l">${wk === t ? "Today" : "SMTWTFS"[i]}</span>${ringSVG(40, wd.goalCal ? (wk > t ? pt.cal || 0 : wd.cal) / wd.goalCal : 0, wd.goalPro ? (wk > t ? pt.pro || 0 : wd.pro) / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66, line: true })}${pt.n ? `<i class="pm" aria-hidden="true"></i>` : ""}<span class="n">${p.getDate()}</span></button>`;
+      return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}${wk === t ? ", today" : ""}${ev.hit ? ", goals hit" : ""}${pt.n ? ", planned" : ""}"><span class="l">${wk === t ? "Today" : "SMTWTFS"[i]}</span>${ringSVG(40, wd.goalCal ? (wk > t ? pt.cal || 0 : wd.cal) / wd.goalCal : 0, wd.goalPro ? (wk > t ? pt.pro || 0 : wd.pro) / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66, line: true })}${pt.n ? `<i class="pm" aria-hidden="true"></i>` : ""}${ev.hit ? `<i class="wchk" aria-hidden="true">${IC.check}</i>` : ""}<span class="n">${p.getDate()}</span></button>`;
     }).join(""));
     setHTML($("#tPast"), future ? `<div class="past-bar plan-bar"><span class="pb-ic">${IC.calendar || IC.clock}</span><div class="pb-txt"><b>Planning ${esc(dateShort(k))}</b><span>Add foods to this day’s plan. Nothing is logged until the day comes.</span></div><div class="pb-btns"><button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : past ? `<div class="past-bar"><span class="pb-ic">${IC.clock}</span><div class="pb-txt"><b>You’re viewing ${esc(dateShort(k))}</b><span>Anything you log now goes to this day, not today.</span></div><div class="pb-btns">${d.n ? `<button class="btn small" data-act="copyDay">Copy ${d.n} item${d.n === 1 ? "" : "s"} to today</button>` : ""}<button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : "");
     setHTML($("#tTag"), past || future ? esc(dateShort(k)) : "");
@@ -1599,7 +1599,11 @@ VIEWS.today = {
     if (first || !hero.dataset.init) { hero.dataset.init = "1"; requestAnimationFrame(() => requestAnimationFrame(() => animateTrack(svg, cf, pf, 1100, wf))); }
     else if (svg._c !== cf || svg._p !== pf || (wf !== undefined && svg._w !== wf)) animateTrack(svg, cf, pf, 950, wf);
     setGhost(svg, cf, gcf, pf, gpf, pl.n > 0);
-    setHTML($("#tPlanLine"), pl.n && !past ? `<span class="hp-k">${future ? "Planned" : "With your plan"}</span> ${d.calMode === "atleast" ? (d.goalCal - d.cal - pl.cal > 0 ? fmt(d.goalCal - d.cal - pl.cal) + " cal to go" : "calories done") : fmt(d.cal + pl.cal) + " cal"}${d.goalPro - d.pro - pl.pro > 0 ? ` · ${fmtG(d.goalPro - d.pro - pl.pro)} protein to go` : " · protein done"}` : "");
+    const ps = pl.n ? calStatus(d, d.cal + pl.cal) : null; $("#tPlanLine").classList.toggle("warn", !!ps && (ps.cls === "bad" || ps.cls === "warn"));
+    { const over = d.cal + pl.cal - d.goalCal, flag = ps && (ps.cls === "bad" || ps.cls === "warn");
+      const calTxt = flag ? `<b>${fmt(over)} cal over</b>` : d.calMode === "atleast" ? (over < 0 ? `${fmt(-over)} cal to go` : "calories covered") : ps && ps.cls === "good" ? "calories on target" : `${fmt(-over)} cal left`;
+      const proTxt = d.goalPro - d.pro - pl.pro > 0 ? `${fmtG(d.goalPro - d.pro - pl.pro)} protein to go` : "protein covered";
+      setHTML($("#tPlanLine"), pl.n && !past ? `<span class="hp-k">${future ? "Planned" : "With your plan"}</span> ${calTxt} · ${proTxt}` : ""); }
     const left = d.goalCal - d.cal, pleft = d.goalPro - d.pro;
     let lbl;
     if (d.calMode === "atleast") lbl = left > 0 ? "calories to go" : left === 0 ? "right on your goal" : "past your goal";
@@ -1615,9 +1619,13 @@ VIEWS.today = {
       setHTML($("#tPro"), pleft > 0 ? `${fmtG(pleft)} protein to go` : d.goalPro > 0 ? "Protein goal hit" : "");
     }
     const pct = v => `<span class="pct">${Math.round(v * 100)}%</span>`;
-    setHTML($("#tStats"), `<div class="stat cal"><div class="k"><span class="dot"></span>Calories${pct(cf)}</div><div class="v num">${fmt(d.cal)} <small>/ ${fmt(d.goalCal)}</small></div><div class="lane-bar"><i style="width:${Math.min(100, cf * 100)}%"></i></div></div>
-      <div class="stat pro"><div class="k"><span class="dot"></span>Protein${pct(pf)}</div><div class="v num">${fmt(d.pro)} <small>/ ${fmt(d.goalPro)} g</small></div><div class="lane-bar"><i style="width:${Math.min(100, pf * 100)}%"></i></div></div>
-      ${waterOn() ? `<button class="stat water" data-act="openWater" aria-label="Log water"><div class="k"><span class="dot"></span>Water${pct(d.goalWater ? d.water / d.goalWater : 0)}</div><div class="v num">${fmtWater(d.water).replace(/ (mL|L)$/, "")}<small> ${/L$/.test(fmtWater(d.water)) ? "L" : "mL"} / ${fmtWater(d.goalWater)}</small></div><div class="lane-bar"><i style="width:${Math.min(100, d.goalWater ? d.water / d.goalWater * 100 : 0)}%"></i></div></button>` : ""}`);
+    const hits = laneHits(d), chk = on => on ? `<span class="hit-chk" aria-label="Goal hit">${IC.check}</span>` : "";
+    ["c", "p", "w"].forEach(k => svg.querySelectorAll(`.val.${k},.ovr.${k}`).forEach(el => el.classList.toggle("hit", !!hits[k])));
+    svg.querySelectorAll(".val.c,.ovr.c").forEach(el => el.classList.toggle("over", !!hits.over));
+    if (!past && !future) maybeCelebrate(d, hits);
+    setHTML($("#tStats"), `<div class="stat cal${hits.c ? " hit" : ""}${hits.over ? " over" : ""}"><div class="k"><span class="dot"></span>Calories${hits.c ? chk(true) : pct(cf)}</div><div class="v num">${fmt(d.cal)} <small>/ ${fmt(d.goalCal)}</small></div><div class="lane-bar"><i style="width:${Math.min(100, cf * 100)}%"></i></div></div>
+      <div class="stat pro${hits.p ? " hit" : ""}"><div class="k"><span class="dot"></span>Protein${hits.p ? chk(true) : pct(pf)}</div><div class="v num">${fmt(d.pro)} <small>/ ${fmt(d.goalPro)} g</small></div><div class="lane-bar"><i style="width:${Math.min(100, pf * 100)}%"></i></div></div>
+      ${waterOn() ? `<button class="stat water${hits.w ? " hit" : ""}" data-act="openWater" aria-label="Log water"><div class="k"><span class="dot"></span>Water${hits.w ? chk(true) : pct(d.goalWater ? d.water / d.goalWater : 0)}</div><div class="v num">${fmtWater(d.water).replace(/ (mL|L)$/, "")}<small> ${/L$/.test(fmtWater(d.water)) ? "L" : "mL"} / ${fmtWater(d.goalWater)}</small></div><div class="lane-bar"><i style="width:${Math.min(100, d.goalWater ? d.water / d.goalWater * 100 : 0)}%"></i></div></button>` : ""}`);
     $("#tStats").classList.toggle("three", waterOn());
 
     const tr = trainSettings();
@@ -1679,6 +1687,40 @@ function plansFor(d) {
   planMemo = { key, plans: out };
   return out;
 }
+function laneHits(d) {
+  const c = d.calMode === "under" ? d.cal >= d.goalCal * 0.9 && d.cal <= d.goalCal
+    : d.calMode === "near" ? Math.abs(d.cal - d.goalCal) <= d.goalCal * num(d.tol) / 100
+    : d.cal >= d.goalCal;
+  return { c: d.goalCal > 0 && d.n > 0 && c, p: d.goalPro > 0 && d.pro >= d.goalPro, w: d.goalWater > 0 && d.water >= d.goalWater, over: d.calMode !== "atleast" && d.cal > d.goalCal * (d.calMode === "near" ? 1 + num(d.tol) / 100 : 1) };
+}
+const CELEB_KEY = "ct_celebrated";
+function maybeCelebrate(d, hits) {
+  if (d.date !== todayKey()) return;
+  let st; try { st = JSON.parse(localStorage.getItem(CELEB_KEY) || "{}"); } catch { st = {}; }
+  if (st.date !== d.date) st = { date: d.date, c: false, p: false, seeded: false };
+  if (!st.seeded) { st.c = hits.c; st.p = hits.p; st.seeded = true; try { localStorage.setItem(CELEB_KEY, JSON.stringify(st)); } catch {} return; }
+  const fresh = (hits.c && !st.c) || (hits.p && !st.p);
+  if (hits.c) st.c = true; if (hits.p) st.p = true;
+  try { localStorage.setItem(CELEB_KEY, JSON.stringify(st)); } catch {}
+  if (fresh) { confetti(); toast(hits.c && hits.p ? "Both lanes closed. Great day!" : hits.c ? "Calorie goal hit!" : "Protein goal hit!"); }
+}
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cv = document.createElement("canvas"); cv.className = "confetti"; document.body.appendChild(cv);
+  const dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  const cols = ["#FF7A33", "#3FD0EA", "#3DDC97", "#93A6FF", "#FFD166", "#FFFFFF"];
+  const hero = document.querySelector("#tHero"), r = hero ? hero.getBoundingClientRect() : { left: W / 2, top: H / 3, width: 0, height: 0 };
+  const ox = r.left + r.width / 2, oy = r.top + r.height * 0.4;
+  const P = Array.from({ length: 140 }, () => { const a = Math.random() * Math.PI * 2, s = 4 + Math.random() * 9; return { x: ox, y: oy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 6, w: 5 + Math.random() * 6, h: 3 + Math.random() * 4, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, c: cols[(Math.random() * cols.length) | 0] }; });
+  const t0 = performance.now();
+  const step = t => {
+    const e = t - t0; g.clearRect(0, 0, W, H);
+    P.forEach(p => { p.vy += 0.28; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.rot += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.globalAlpha = Math.max(0, 1 - e / 2600); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore(); });
+    if (e < 2600) requestAnimationFrame(step); else cv.remove();
+  };
+  requestAnimationFrame(step);
+}
 const planDate = () => S.view === "today" && S.date >= todayKey() ? S.date : todayKey();
 function planTotals(d) { const p = (d && d.plan) || []; return { n: p.length, cal: p.reduce((a, x) => a + num(x.cal), 0), pro: p.reduce((a, x) => a + num(x.pro), 0) }; }
 function planItemFrom(f, qty, unit) {
@@ -1694,6 +1736,15 @@ function addToPlan(items, date) {
   dayMeta(date, { plan: cur.concat(items) });
   toast(items.length === 1 ? `Added ${items[0].name} to your plan` : `Added ${items.length} items to your plan`);
 }
+function calStatus(d, tc) {
+  const g = d.goalCal, diff = tc - g, tol = d.calMode === "near" ? g * num(d.tol) / 100 : 0;
+  if (d.calMode === "atleast") return diff >= 0 ? { cls: diff > g * 0.15 ? "warn" : "good", t: diff >= 1 ? `Goal met, ${fmt(diff)} over` : "Goal met" } : { cls: "", t: `${fmt(-diff)} left` };
+  if (d.calMode === "near") return Math.abs(diff) <= tol ? { cls: "good", t: "On target" } : diff > 0 ? { cls: "bad", t: `${fmt(diff - tol)} over your range` } : { cls: "", t: `${fmt(-diff - tol)} left to reach range` };
+  return diff > 0 ? { cls: "bad", t: `${fmt(diff)} over your limit` } : diff >= -g * 0.1 ? { cls: "good", t: `On target, ${fmt(-diff)} left` } : { cls: "", t: `${fmt(-diff)} left` };
+}
+function planStatBox(label, v, goal, unit, st) {
+  return `<div class="ps ${st.cls}"><span>${label} with plan</span><b>${unit ? fmtG(v) : fmt(v)} <small>/ ${unit ? fmtG(goal) : fmt(goal)}</small></b><em>${st.cls === "good" ? IC.check : st.cls === "bad" || st.cls === "warn" ? "!" : ""} ${esc(st.t)}</em></div>`;
+}
 function planHTML(d) {
   if (d.date < todayKey()) return "";
   const future = d.date > todayKey();
@@ -1708,7 +1759,8 @@ function planHTML(d) {
   let body = "";
   if (plan.length) {
     body += `<div class="plan-list">${plan.map(x => `<div class="plan-item"><span class="em">${esc(x.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.name)}</div><div class="f-sub">${esc(qtyText({ serving: x.srv, pcOne: x.pcOne, pcMany: x.pcMany, wu: x.wu }, x.qty, x.unit))} · ${fmt(x.cal)} cal · <b class="pro">${fmtG(x.pro)}</b></div></div><div class="pi-act">${future ? "" : `<button class="icon-btn ok" data-act="planAte" data-id="${esc(x.id)}" aria-label="I ate ${esc(x.name)}" title="I ate it">${IC.check}</button>`}<button class="icon-btn plain" data-act="planDrop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)} from plan" title="Remove">${IC.close}</button></div></div>`).join("")}</div>
-      <div class="plan-sum num"><div><span>Planned</span><b>${fmt(pt.cal)} cal · <b class="pro">${fmtG(pt.pro)}</b></b></div>${future ? `<div><span>Left to plan</span><b>${fmt(Math.max(0, d.goalCal - tc))} cal · <b class="pro">${fmtG(Math.max(0, d.goalPro - tp))}</b></b></div>` : `<div><span>Day with plan</span><b>${fmt(tc)} cal · <b class="pro">${fmtG(tp)}</b></b></div>`}</div>`;
+      <div class="plan-sum num">${planStatBox("Calories", tc, d.goalCal, "", calStatus(d, tc))}${planStatBox("Protein", tp, d.goalPro, " g", tp >= d.goalPro ? { cls: "good", t: tp - d.goalPro >= 1 ? `Covered, +${fmtG(tp - d.goalPro)}` : "Covered" } : { cls: "", t: `${fmtG(d.goalPro - tp)} to go` })}</div>
+      <p class="plan-planned num">${future ? "Planned for this day" : `Logged ${fmt(d.cal)} cal · ${fmtG(d.pro)}, planned`} <b>${fmt(pt.cal)} cal · ${fmtG(pt.pro)}</b></p>`;
   }
   const showIdea = !(R <= 60 && P <= 4) && !(plan.length && closesC && closesP) && foodsList().filter(f => f.kind !== "meal").length >= 3 && (future ? plan.length > 0 && R - pt.cal <= 1300 : (evening || R <= 1300 || h >= 15 || plan.length));
   if (showIdea) {
@@ -5170,6 +5222,61 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .hg-row{display:grid;grid-template-columns:34px 112px 1fr;align-items:center;gap:8px;padding:10px 12px;font-size:13.5px}
 .hg-row+.hg-row{border-top:.5px solid var(--sep)}
 .hg-em{font-size:20px}.hg-k{font-weight:700}.hg-v{color:var(--text2)}
+</style>
+<style id="v52">
+/* goals hit: green lanes and checked tiles */
+:root{--hitGreen:#3DDC97;--hitGreenLap:#A8F0CF}
+.track.detail .val.hit{stroke:var(--hitGreen)!important}
+.track.detail .ovr.hit{stroke:var(--hitGreenLap)!important}
+.track.detail .val.c.over,.track.detail .ovr.c.over{stroke:#FF5C5C!important}
+.ring .val.hit{stroke:var(--hitGreen)}
+.hero .stat.hit{background:color-mix(in srgb,var(--hitGreen) 16%,rgba(255,255,255,.06));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hitGreen) 45%,transparent)}
+.hero .stat.hit .lane-bar i{background:var(--hitGreen)!important}
+.hero .stat.hit .dot{color:var(--hitGreen)!important;background:var(--hitGreen)!important}
+.hero .stat.over .lane-bar i{background:#FF5C5C!important}
+.hit-chk{margin-left:auto;width:18px;height:18px;border-radius:50%;background:var(--hitGreen);color:#0E2A1D;display:grid;place-items:center;flex:none}
+.hit-chk svg{width:11px;height:11px;stroke-width:3.2}
+.stat .k{display:flex;align-items:center;gap:6px}
+.stat .k .pct{margin-left:auto}
+canvas.confetti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999}
+/* week strip: a check on days you hit both goals */
+.wd .n::after{display:none!important}
+.wd .wchk{position:absolute;top:15px;right:5px;width:15px;height:15px;border-radius:50%;background:var(--hitGreen);color:#0E2A1D;display:grid;place-items:center;box-shadow:0 0 0 2px var(--bg)}
+.wd .wchk svg{width:9px;height:9px;stroke-width:3.4}
+.wd .pm{right:auto;left:5px}
+.wd.on .wchk{box-shadow:0 0 0 2px var(--ink, #1A1838)}
+/* planner status */
+.plan-sum{grid-template-columns:1fr 1fr}
+.ps{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:14px;background:var(--fill2);border:1px solid transparent}
+.ps span{font-size:12px;font-weight:600;color:var(--text2)}
+.ps b{font-size:16px}.ps b small{font-size:12px;color:var(--text2);font-weight:600}
+.ps em{font-style:normal;font-size:12.5px;font-weight:700;color:var(--text2);display:flex;align-items:center;gap:4px}
+.ps em svg{width:12px;height:12px;stroke-width:3}
+.ps.good{background:color-mix(in srgb,var(--good) 12%,var(--cell));border-color:color-mix(in srgb,var(--good) 35%,transparent)}.ps.good em{color:var(--good)}
+.ps.warn{background:color-mix(in srgb,var(--warn) 12%,var(--cell));border-color:color-mix(in srgb,var(--warn) 40%,transparent)}.ps.warn em{color:var(--warn)}
+.ps.bad{background:color-mix(in srgb,var(--bad) 10%,var(--cell));border-color:color-mix(in srgb,var(--bad) 40%,transparent)}.ps.bad em{color:var(--bad)}
+.plan-planned{margin:8px 16px 0;font-size:12.5px;color:var(--text2)}
+.plan-planned b{color:var(--text)}
+.hero-plan.warn{border-color:rgba(255,170,90,.7);color:#FFC48A}
+.hero-plan.warn b{color:#FFB070}
+/* past days: no planner, the log gets the room. future days: no log, the planner gets it */
+@media (max-width: 899px){ .main.future #tLog{display:none} }
+@media (min-width: 900px) and (max-width: 1319px){
+  .main.future .tside{display:contents}
+  .main.future .tcol-a{grid-column:1;grid-row:1;min-height:0;overflow-y:auto}
+  .main.future .tcol-c{grid-column:2;grid-row:1;min-height:0;overflow-y:auto}
+  .main.future .tcol-b{display:none}
+}
+@media (min-width: 1320px){
+  .main.past .today-grid,.main.future .today-grid{grid-template-columns:minmax(340px,380px) minmax(0,1fr)!important}
+  .main.past .tcol-c{display:none}
+  .main.future .tcol-b{display:none}
+  .main.future .tcol-c{grid-column:2!important}
+}
+.main.future .tcol-c .planner{max-width:760px}
+.hero-stats.three .stat .v{white-space:nowrap;font-size:clamp(14px,4.3vw,18px)}
+.hero-stats.three .stat .v small{font-size:clamp(10px,2.9vw,11.5px)}
+@media (min-width: 900px){ .hero-stats.three .stat .v{font-size:16px} .hero-stats.three .stat .v small{font-size:11px} }
 </style>
 </body>
 </html>
