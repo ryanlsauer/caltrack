@@ -102,6 +102,7 @@ function goalsFor(s, day, date) {
   const dow = new Date().getDay();
   const training = typeof day.training === "boolean" ? day.training : (tr.days || []).includes(dow);
   if (tr.on && training) return { ...base, goalCal: num(tr.cal) || base.goalCal, goalPro: num(tr.pro) || base.goalPro, training: true };
+  if (tr.on && tr.restOn) return { ...base, goalCal: num(tr.restCal) || base.goalCal, goalPro: num(tr.restPro) || base.goalPro, rest: true };
   return base;
 }
 async function loadToday() {

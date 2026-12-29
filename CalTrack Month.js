@@ -113,6 +113,7 @@ function evalDay(s, day, date, today) {
     const tr = { on: false, cal: g.goalCal + 300, pro: g.goalPro, days: [1, 3, 5], ...(s.train || {}) };
     const training = typeof day.training === "boolean" ? day.training : (date < today && typeof day.wasTraining === "boolean") ? day.wasTraining : (tr.days || []).includes(parseKey(date).getDay());
     if (tr.on && training) g = { ...g, goalCal: num(tr.cal) || g.goalCal, goalPro: num(tr.pro) || g.goalPro };
+    else if (tr.on && tr.restOn) g = { ...g, goalCal: num(tr.restCal) || g.goalCal, goalPro: num(tr.restPro) || g.goalPro };
   }
   const calOK = g.calMode === "under" ? cal <= g.goalCal : g.calMode === "near" ? Math.abs(cal - g.goalCal) <= g.goalCal * num(g.tol) / 100 : cal >= g.goalCal;
   const proOK = g.goalPro <= 0 || pro >= g.goalPro;
