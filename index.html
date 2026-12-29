@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-7e3sKe9Msy5AKdIXNWX+ToGfXXRFiksMlX3yT5i3mB0=' 'sha256-GUWNzosc/zsDCD6KXBjWUKYk568S7ayvjjz+jLtWNlE=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-+7NgN0jvysFRmLU7/r51qVp+lvgWeQ16TEnPG2Lv/Y4=' 'sha256-lRIt5SNhEI+34az9Vnzvv2u5w+zmOF/+vZsO0ZOKC6E=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -434,7 +434,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "6.0";
+const APP_VERSION = "6.1";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1963,6 +1963,39 @@ Grams for carbs, fat, fiber, and sugar; milligrams for sodium. One entry per foo
   }
   return done;
 }
+/* Foods with a barcode can get real label data from Open Food Facts.
+   Label data fills anything missing and replaces earlier AI estimates. Values are scaled to the food's own serving. */
+const needsBarcodeNuts = f => !!f && f.kind === "food" && codesOf(f).length > 0 && (nutMissing(f) || !!f.nutEst);
+async function barcodeNutsFor(f) {
+  for (const code of codesOf(f)) {
+    let pre; try { pre = await offLookup(code); } catch { pre = null; }
+    if (!pre) continue;
+    const got = nutPick(pre); if (!NK.some(k => hasNut(got, k))) continue;
+    let scale = null;
+    const sameUnit = (f.wUnit || "g") === (pre.wUnit || "g");
+    if (num(f.grams) > 0 && num(pre.grams) > 0 && sameUnit) scale = num(f.grams) / num(pre.grams);
+    else if (num(f.cal) > 0 && num(pre.cal) > 0) scale = num(f.cal) / num(pre.cal);
+    else if (String(f.serving || "").toLowerCase() === String(pre.serving || "").toLowerCase()) scale = 1;
+    if (scale == null || !(scale > 0.05 && scale < 20)) continue;
+    return nutScale(got, scale);
+  }
+  return null;
+}
+async function fillFromBarcode(f) {
+  const vals = await barcodeNutsFor(f); if (!vals) return false;
+  const cur = getFood(f.id); if (!cur) return false;
+  const upd = { ...cur }; let ch = false;
+  NK.forEach(k => { if (hasNut(vals, k) && (!hasNut(cur, k) || cur.nutEst)) { if (upd[k] !== vals[k]) { upd[k] = vals[k]; ch = true; } } });
+  if (cur.nutEst && NK.every(k => hasNut(vals, k))) { delete upd.nutEst; ch = true; }
+  if (!ch) return false;
+  putFood(upd); return true;
+}
+/* When you scan something already in your library, quietly fill its nutrients if they're missing */
+function autoFillOnScan(f) {
+  if (!needsBarcodeNuts(f) || !navigator.onLine || (S.autoNut && S.autoNut[f.id])) return;
+  (S.autoNut ||= {})[f.id] = true;
+  fillFromBarcode(f).then(ok => { if (ok) { refreshEntriesFor([f.id], [todayKey()]); toast(`Added nutrients for ${f.name} from its barcode`); render(); } }).catch(() => {});
+}
 function refreshEntriesFor(foodIds, dates) {
   const ids = new Set(foodIds);
   dates.forEach(k => composeDay(k).entries.forEach(e => { if (e.foodId && ids.has(e.foodId)) { const f = getFood(e.foodId); if (f && NK.some(x => !hasNut(e, x) && hasNut(f, x))) updEntry(k, recalcEntry(e, f)); } }));
@@ -2411,6 +2444,7 @@ VIEWS.settings = {
         ${s.nutOn !== false ? NUTS.map(n => `<div class="row"><span class="lbl">${n.label} <small class="muted">${n.kind === "max" ? "limit" : n.kind === "min" ? "at least" : "daily value"}</small></span><input data-ch="nutGoal" data-k="${n.k}" inputmode="decimal" value="${nutGoal(n.k)}" class="short"><span class="unit">${n.unit}</span></div>`).join("") : ""}
       </div>
       ${s.nutOn !== false ? `<p class="hint">Starting targets are the standard daily values on US nutrition labels. They show up under Today’s log and in History; your track still shows calories, protein, and water. <button class="link inline" data-act="nutReset">Reset to daily values</button></p>
+      ${(() => { const b = foodsList().filter(needsBarcodeNuts).length; return b ? `<button class="btn block" data-act="libNutBarcode" style="margin-bottom:8px">${IC.barcode}Fill from barcodes for ${b} food${b === 1 ? "" : "s"}</button><p class="hint">Looks up foods you scanned before in Open Food Facts and fills in their nutrients from the real label. Do this first, then estimate the rest.</p>` : ""; })()}
       ${(() => { const m = foodsList().filter(f => f.kind !== "meal" && nutMissing(f)).length; return m ? (S.ai ? `<button class="btn block" data-act="libNutFill">${IC.sparkle}Estimate missing nutrients for ${m} food${m === 1 ? "" : "s"}</button><p class="hint">Uses your AI key to fill in only what’s missing, matched to each food’s calories and protein.</p>` : `<p class="hint">${m} food${m === 1 ? " has" : "s have"} no data for these yet. Add the numbers in each food, or add an AI key under AI estimates to estimate them all at once.</p>`) : ""; })()}` : ""}
     </section>
     <section class="set-sec"><h3>Training days</h3>
@@ -3097,7 +3131,7 @@ function openScanned(pre) {
 async function scanResolve(code) {
   if (!ADD) return;
   const f = findByBarcode(code);
-  if (f) { ADD.scan = { state: "found", foodId: f.id, code }; ADD.expanded = f.id; const q = defaultQty(f); ADD.qty = q.qty; ADD.unit = q.unit; ADD.tab = "scan"; renderAddTop(); renderAddBody(); return; }
+  if (f) { autoFillOnScan(f); ADD.scan = { state: "found", foodId: f.id, code }; ADD.expanded = f.id; const q = defaultQty(f); ADD.qty = q.qty; ADD.unit = q.unit; ADD.tab = "scan"; renderAddTop(); renderAddBody(); return; }
   const c = String(code).replace(/\D/g, "") || String(code);
   ADD.scan = { state: "busy", msg: "Looking it up in Open Food Facts…", code: c }; ADD.tab = "scan"; renderAddTop(); renderAddBody();
   let pre;
@@ -3165,7 +3199,7 @@ function haulAdd(code) {
 }
 async function haulProcess(it) {
   const have = findByBarcode(it.code);
-  if (have) { it.state = "have"; it.food = have.id; renderHaul(); return; }
+  if (have) { it.state = "have"; it.food = have.id; renderHaul(); autoFillOnScan(have); return; }
   it.state = "look"; it.t0 = Date.now(); renderHaul();
   const tick = setInterval(() => { const el = document.querySelector(`[data-look="${it.id}"]`); if (el) el.textContent = `Looking it up… ${Math.round((Date.now() - it.t0) / 1000)}s`; }, 1000);
   let pre;
@@ -3274,6 +3308,7 @@ function edFoodHTML() {
     </div>
     ${nutOn() ? `<div class="list-h">Other nutrients <span>per serving, optional</span></div>
     <div class="group nut-grid">${NUTS.map(n => `<div class="row"><span class="lbl">${n.label}</span><input data-in="edNut" data-k="${n.k}" inputmode="decimal" placeholder="–" value="${hasNut(f, n.k) ? esc(f[n.k]) : ""}" class="short"><span class="unit">${n.unit}</span></div>`).join("")}</div>
+    ${!ED.isNew && needsBarcodeNuts(f) ? `<button class="btn small block" data-act="edNutBarcode" id="edNutBC" style="margin-top:8px">${IC.barcode}Get nutrients from its barcode</button>` : ""}
     ${S.ai && nutMissing(f) ? `<button class="btn small block" data-act="edNutAI" id="edNutAI" style="margin-top:8px">${IC.sparkle}Estimate the missing ones with AI</button>` : ""}
     ${f.nutEst ? `<p class="hint">These were estimated by AI. Edit any number to replace it with the label value.</p>` : ""}` : ""}
     <p class="hint" id="edPcHint">${(() => { const pi = pieceInfo(f); return pi ? `You can log any number of ${esc(pi.many)}, not just whole servings.` : "For one serving, as printed on the label. Write a count, like 8 nuggets, to log by the piece. Add a weight to log by grams or mL."; })()}</p>
@@ -3883,6 +3918,27 @@ Reply with only JSON: {"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450} (gr
       NUTS.forEach(x => { if (!hasNut(f, x.k) && hasNut(est, x.k)) { f[x.k] = est[x.k]; n++; } });
       if (n) f.nutEst = true; renderEd(); toast(n ? "Filled in with AI estimates. Check them against the label if you have it." : "Nothing to fill in.");
     } catch (e) { toast(aiErr(e) || "Couldn’t estimate right now."); if (b) { b.disabled = false; b.textContent = "Try again"; } }
+  },
+  libNutBarcode: async el => {
+    const foods = foodsList().filter(needsBarcodeNuts); if (!foods.length) { toast("No scanned foods need nutrients."); return; }
+    el.disabled = true; const orig = el.innerHTML; let n = 0, miss = 0;
+    for (let i = 0; i < foods.length; i++) {
+      el.innerHTML = `<span class="spinner sm"></span>Looking up ${i + 1} of ${foods.length}…`;
+      try { if (await fillFromBarcode(foods[i])) n++; else miss++; } catch { miss++; }
+    }
+    refreshEntriesFor(foods.map(f => f.id), [todayKey(), addDays(todayKey(), -1)]);
+    el.disabled = false; el.innerHTML = orig; mountedSettingsRefresh();
+    toast(n ? `Filled ${n} food${n === 1 ? "" : "s"} from their barcodes${miss ? `. ${miss} had no data in Open Food Facts` : ""}` : "Open Food Facts didn’t have nutrients for these. Try the AI estimate.");
+  },
+  edNutBarcode: async () => {
+    if (!ED) return; const b = $("#edNutBC"); if (b) { b.disabled = true; b.innerHTML = `<span class="spinner sm"></span>Looking it up…`; }
+    try {
+      const vals = await barcodeNutsFor(ED.f);
+      if (!vals) { toast("Open Food Facts doesn’t have nutrients for this barcode."); if (b) { b.disabled = false; b.textContent = "Try again"; } return; }
+      NK.forEach(k => { if (hasNut(vals, k) && (!hasNut(ED.f, k) || ED.f.nutEst)) ED.f[k] = vals[k]; });
+      if (NK.every(k => hasNut(vals, k))) delete ED.f.nutEst;
+      renderEd(); toast("Filled in from the barcode. Save to keep it.");
+    } catch { toast("Couldn’t reach Open Food Facts right now."); if (b) { b.disabled = false; b.textContent = "Try again"; } }
   },
   libNutFill: async el => {
     const foods = foodsList().filter(f => f.kind !== "meal" && nutMissing(f)); if (!foods.length) { toast("Every food already has its nutrients."); return; }
