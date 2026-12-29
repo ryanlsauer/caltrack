@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-UIvmmRptqPcuOlNfY4Gpy0N4+U39GMB/adu4l1sbmzA=' 'sha256-mK+Psc3ICsKI3HrBBiYTgKAIqQisEYlvN9Zaxux9b7Q=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mOaCC/vfTdcNVUg+DMDvJiL47l0YvSsSJnvOWY5FNK0=' 'sha256-4x/uClm/34Vldi6Bm0P3KJwanysF1HnjiAjwIqxorhk=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -434,7 +434,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "6.2";
+const APP_VERSION = "6.3";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -615,6 +615,7 @@ const IC = {
   dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
   drop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2c3.4 4.2 6 7.6 6 10.8a6 6 0 01-12 0c0-3.2 2.6-6.6 6-10.8z"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.8 19.5h18.4L12 3.5z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2.5L4.8 13.4h6.1l-1.2 8.1 8.5-11h-6.2z"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 013 0V11M11 10V4.5a1.5 1.5 0 013 0V11M14 10.5V6a1.5 1.5 0 013 0v7.5c0 4-2.6 7-6.3 7-2.4 0-3.9-1.2-5.2-3.2L4 14.2a1.6 1.6 0 012.6-1.8L8 14"/></svg>'
@@ -1366,7 +1367,8 @@ function dayNuts(entries) {
 function nutStatus(k, v) {
   const n = NUTS.find(x => x.k === k), g = nutGoal(k), f = g ? v / g : 0;
   if (n.kind === "max") return f > 1 ? "over" : f >= 0.85 ? "near" : "";
-  return f >= 1 ? "met" : "";
+  if (n.kind === "min") return f >= 1 ? "met" : "";
+  return f > 1.25 ? "near" : "";
 }
 function nutrFor(f, qty, unit) {
   const s = f && f.kind === "meal" ? num(qty) : toServings(f, qty, unit);
@@ -1794,6 +1796,21 @@ function calStatus(d, tc) {
   if (d.calMode === "near") return Math.abs(diff) <= tol ? { cls: "good", t: "On target" } : diff > 0 ? { cls: "bad", t: `${fmt(diff - tol)} over your range` } : { cls: "", t: `${fmt(-diff - tol)} left to reach range` };
   return diff > 0 ? { cls: "bad", t: `${fmt(diff)} over your limit` } : diff >= -g * 0.1 ? { cls: "good", t: `On target, ${fmt(-diff)} left` } : { cls: "", t: `${fmt(-diff)} left` };
 }
+function planNutsHTML(d, plan) {
+  if (!nutOn() || !plan.length) return "";
+  const logged = dayNuts(d.entries), planned = dayNuts(plan), rows = [], warns = [];
+  NUTS.forEach(n => {
+    const lk = logged[n.k], pk = planned[n.k];
+    if (!lk.known && !pk.known) return;
+    const v = lk.v + pk.v, g = nutGoal(n.k), st = nutStatus(n.k, v), partial = (d.n && lk.known < d.n) || pk.known < plan.length;
+    rows.push(`<span class="pn ${st}"><span class="pn-k">${n.label}</span><b class="num">${n.k === "sod" && v >= 1000 ? (Math.round(v / 100) / 10) + "k" : fmtNut(n.k, v).replace(/ (g|mg)$/, "")}<small>${n.unit}</small></b><i class="ns-bar"><i style="width:${Math.min(100, v / g * 100)}%"></i></i>${partial ? `<em class="ns-part">*</em>` : ""}</span>`);
+    if (st === "over") warns.push(`${n.label} would be ${fmtNut(n.k, v)}, ${fmtNut(n.k, v - g)} over your ${fmtNut(n.k, g)} limit`);
+    else if (n.kind !== "max" && v > g * 1.25) warns.push(`${n.label} would be ${fmtNut(n.k, v)}, well above the ${fmtNut(n.k, g)} daily value`);
+  });
+  if (!rows.length) return "";
+  return `<div class="plan-nuts"><div class="pn-h">${d.date > todayKey() ? "This day’s nutrients, as planned" : "Today’s nutrients with this plan"}</div><div class="pn-row">${rows.join("")}</div>
+    ${warns.length ? `<div class="pn-warn">${IC.alert || "⚠️"}<span>${warns.map(esc).join(". ")}.</span></div>` : ""}</div>`;
+}
 function planStatBox(label, v, goal, unit, st) {
   return `<div class="ps ${st.cls}"><span>${label} with plan</span><b>${unit ? fmtG(v) : fmt(v)} <small>/ ${unit ? fmtG(goal) : fmt(goal)}</small></b><em>${st.cls === "good" ? IC.check : st.cls === "bad" || st.cls === "warn" ? "!" : ""} ${esc(st.t)}</em></div>`;
 }
@@ -1813,6 +1830,7 @@ function planHTML(d) {
     body += `<div class="plan-list">${plan.map(x => `<div class="plan-item"><span class="em">${esc(x.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.name)}</div><div class="f-sub">${esc(qtyText({ serving: x.srv, pcOne: x.pcOne, pcMany: x.pcMany, wu: x.wu }, x.qty, x.unit))} · ${fmt(x.cal)} cal · <b class="pro">${fmtG(x.pro)}</b></div></div><div class="pi-act">${future ? "" : `<button class="icon-btn ok" data-act="planAte" data-id="${esc(x.id)}" aria-label="I ate ${esc(x.name)}" title="I ate it">${IC.check}</button>`}<button class="icon-btn plain" data-act="planDrop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)} from plan" title="Remove">${IC.close}</button></div></div>`).join("")}</div>
       <div class="plan-sum num">${planStatBox("Calories", tc, d.goalCal, "", calStatus(d, tc))}${planStatBox("Protein", tp, d.goalPro, " g", tp >= d.goalPro ? { cls: "good", t: tp - d.goalPro >= 1 ? `Covered, +${fmtG(tp - d.goalPro)}` : "Covered" } : { cls: "", t: `${fmtG(d.goalPro - tp)} to go` })}</div>
       <p class="plan-planned num">${future ? "Planned for this day" : `Logged ${fmt(d.cal)} cal · ${fmtG(d.pro)}, planned`} <b>${fmt(pt.cal)} cal · ${fmtG(pt.pro)}</b></p>`;
+      body += planNutsHTML(d, plan);
   }
   const showIdea = !(R <= 60 && P <= 4) && !(plan.length && closesC && closesP) && foodsList().filter(f => f.kind !== "meal").length >= 3 && (future ? plan.length > 0 && R - pt.cal <= 1300 : (evening || R <= 1300 || h >= 15 || plan.length));
   if (showIdea) {
@@ -2289,14 +2307,13 @@ function libTable(list) {
   const L = S.lib, arrow = k => L.sort === k ? `<span class="arr">${(k === "az" || k === "place") === (L.dir === 1) ? "↑" : "↓"}</span>` : "";
   const th = (k, label, cls = "") => `<th class="${cls}${k ? " sortable" : ""}${L.sort === k ? " sorted" : ""}" ${k ? `data-act="libSortBy" data-k="${k}"` : ""}>${label}${k ? arrow(k) : ""}</th>`;
   return `<div class="card ltable"><table>
-    <thead><tr>${th("az", "Food", "c-name")}${th("place", "Place", "col-place")}${th("", "Serving", "col-serv")}${th("cal", "Calories", "r")}${th("pro", "Protein", "r")}${nutOn() ? `${th("carb", "Carbs", "r col-carb")}${th("fat", "Fat", "r col-fat")}${th("sod", "Sodium", "r col-sod")}` : ""}${th("protein", "Protein per 100 cal", "r col-dens")}${th("used", "★", "c")}<th class="c"></th></tr></thead>
+    <thead><tr>${th("az", "Food", "c-name")}${th("place", "Place", "col-place")}${th("", "Serving", "col-serv")}${th("cal", "Calories", "r")}${th("pro", "Protein", "r")}${nutOn() ? `${th("carb", "Carbs", "r col-carb")}${th("fat", "Fat", "r col-fat")}${th("sod", "Sodium", "r col-sod")}` : ""}${th("protein", "Protein per 100 cal", "r col-dens")}${th("used", "★", "c")}</tr></thead>
     <tbody>${list.map(f => { const p = placeOf(f), pt = p ? ptype(p.type) : null; return `<tr data-act="editFood" data-id="${esc(f.id)}" tabindex="0">
       <td class="c-name"><div class="cn"><span class="em${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}</span><span class="tn">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</span></div></td>
       <td class="col-place">${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : `<span class="muted">None</span>`}</td>
       <td class="muted col-serv">${esc(f.kind === "meal" ? mealContents(f) : f.serving || "1 serving")}</td>
       <td class="r num"><b>${fmt(f.cal)}</b></td><td class="r num"><b class="pro">${fmtG(f.pro)}</b></td>${nutOn() ? ["carb", "fat", "sod"].map(k => `<td class="r num muted col-${k}">${hasNut(f, k) ? fmtNut(k, f[k]) + (f.nutEst ? "<sup>≈</sup>" : "") : "–"}</td>`).join("") : ""}<td class="r num muted col-dens">${density(f)} g</td>
-      <td class="c"><button class="star ${f.fav ? "on" : ""}" data-act="toggleFav" data-id="${esc(f.id)}" aria-label="${f.fav ? "Remove from favorites" : "Add to favorites"}">${IC.star}</button></td>
-      <td class="c"><button class="plus" data-act="quickLog" data-id="${esc(f.id)}" aria-label="Log ${esc(f.name)}">${IC.plus}</button></td></tr>`; }).join("")}</tbody></table></div>`;
+      <td class="c"><button class="star ${f.fav ? "on" : ""}" data-act="toggleFav" data-id="${esc(f.id)}" aria-label="${f.fav ? "Remove from favorites" : "Add to favorites"}">${IC.star}</button></td></tr>`; }).join("")}</tbody></table></div>`;
 }
 /* ---------------- History ---------------- */
 function historyNutHTML(N) {
@@ -3534,8 +3551,8 @@ function renderEE() {
     <p class="hint">Changing the time moves it to the matching part of the day.</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px">
       <button class="btn" data-act="eeDup">Log again ${EE.date === todayKey() ? "" : "today"}</button>
-      ${(() => { const sec = sectionOf(e.t), n = composeDay(EE.date).entries.filter(x => sectionOf(x.t).id === sec.id).length; return n >= 2 ? `<button class="btn" data-act="eeSaveMeal" data-sec="${sec.id}">Save this ${sec.name.toLowerCase()} as a meal</button>` : ""; })()}
       ${food ? `<button class="btn" data-act="eeOpenFood">Edit food</button>` : `<button class="btn" data-act="eeSaveLib">Save to library</button>`}
+      ${(() => { const sec = sectionOf(e.t), n = composeDay(EE.date).entries.filter(x => sectionOf(x.t).id === sec.id).length; return n >= 2 ? `<button class="btn span2" data-act="eeSaveMeal" data-sec="${sec.id}">Save this ${sec.name.toLowerCase()} as a meal</button>` : ""; })()}
     </div>
     <button class="btn danger block" style="margin-top:10px" data-act="eeDelete">Delete entry</button>
     ${e.est ? `<p class="hint" style="text-align:center">This is an estimate.</p>` : ""}`;
@@ -5726,8 +5743,61 @@ sup{font-size:.7em;color:var(--text3)}
 .ltable th,.ltable td{padding-left:10px;padding-right:10px}
 .ltable td.c{width:44px;padding-left:4px;padding-right:8px}
 .ing-miss{color:var(--warn);font-weight:600}
-@media (max-width: 1399px){ .ltable .col-dens,.ltable .col-place{display:none} }
-@media (max-width: 1149px){ .ltable .col-fat,.ltable .col-serv{display:none} }
+/* ===== 6.3: Library table that always fits its card ===== */
+.ltable{overflow:hidden!important;container-type:inline-size}
+.ltable table{table-layout:fixed;width:100%;min-width:0!important}
+.ltable th,.ltable td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ltable td.c-name,.ltable th.c-name{display:table-cell!important;min-width:0!important;width:auto}
+.ltable .cn{display:flex;align-items:center;gap:12px;min-width:0}
+.ltable .tn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ltable .col-place{width:112px}.ltable .col-serv{width:150px}
+.ltable th.r,.ltable td.r{width:78px}
+.ltable .col-sod{width:92px}.ltable .col-dens{width:112px}
+.ltable th.c,.ltable td.c{width:48px}
+@container (max-width: 1040px){ .ltable .col-dens{display:none} }
+@container (max-width: 900px){ .ltable .col-place{display:none} }
+@container (max-width: 780px){ .ltable .col-fat,.ltable .col-serv{display:none} }
+@container (max-width: 640px){ .ltable .col-carb,.ltable .col-sod{display:none} }
+.ltable thead th{background:color-mix(in srgb,var(--surface) 92%,var(--fill2));backdrop-filter:saturate(1.2) blur(6px)}
+.ltable tbody tr:hover td{background:color-mix(in srgb,var(--accent) 4%,transparent)}
+
+/* ===== planner: projected nutrients ===== */
+.plan-nuts{margin:12px 16px 0;padding:12px;border-radius:18px;background:var(--fill2);box-shadow:inset 0 0 0 1px var(--line)}
+.pn-h{font-size:12.5px;font-weight:700;color:var(--text2);margin-bottom:8px}
+.pn-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.pn{position:relative;display:flex;flex-direction:column;gap:3px;padding:7px 7px 8px;border-radius:12px;background:var(--cell);min-width:0}
+.pn-k{font-size:10.5px;font-weight:650;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pn b{font-size:13.5px;font-weight:750;white-space:nowrap}.pn b small{font-size:10px;color:var(--text2);font-weight:600;margin-left:1px}
+.pn.met .ns-bar>i{background:var(--good)}.pn.near .ns-bar>i{background:var(--warn)}.pn.over .ns-bar>i{background:var(--bad)}.pn.over b{color:var(--bad)}
+.pn-warn{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:9px 11px;border-radius:12px;background:color-mix(in srgb,var(--bad) 9%,var(--cell));color:var(--bad);font-size:13px;font-weight:600;line-height:1.35}
+.pn-warn svg{width:17px;height:17px;flex:none;margin-top:1px}
+
+/* ===== polish ===== */
+.num,.num *{font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px;border-radius:10px}
+.btn,.chip,.ls-mode,.wq,.opt,.plus,.icon-btn,.wd,.ns,.again,.browse{transition:background-color .18s ease,transform .18s var(--ease),box-shadow .2s ease,color .18s ease}
+.btn:active,.chip:active,.ls-mode:active,.plus:active,.icon-btn:active{transform:scale(.97)}
+@media (hover: hover){
+  .btn:not(.primary):not(.danger):hover,.chip:hover,.ls-mode:hover,.browse:hover,.again:hover{background:color-mix(in srgb,var(--accent) 6%,var(--cell))}
+  .ns:hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
+  *{scrollbar-width:thin;scrollbar-color:var(--fill3) transparent}
+}
+::selection{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.sheet-top{-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px)}
+.card-h h3,.log-h h3,.cal-head h3,.section-title h3{font-weight:750}
+.hint{line-height:1.45}
+.entry .e-name{letter-spacing:-.005em}
+.btn.span2{grid-column:1 / -1}
+.sheet .btn{min-width:0;white-space:normal;line-height:1.2}
+.ltable .tn{white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+.ltable td.c-name{white-space:normal}
+.ltable th.col-sod,.ltable td.col-sod{width:110px}
+.ltable th.c,.ltable td.c{width:58px;text-overflow:clip}
+.ltable thead th{white-space:normal!important;line-height:1.2;vertical-align:bottom}
+.ltable td.col-serv{white-space:normal!important}
+.ltable td.col-serv>span,.ltable td.col-serv{overflow-wrap:anywhere}
+.tcol-c .pn,.tcol-c .ns{padding:6px 5px 7px}
+.tcol-c .pn-k,.tcol-c .ns-k{font-size:9.5px;letter-spacing:-.01em;text-overflow:clip}
 </style>
 </body>
 </html>
