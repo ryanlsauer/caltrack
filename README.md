@@ -58,4 +58,4 @@ Upload the new `index.html` (and `sw.js` when it changes), replacing the old fil
 
 ## About GitHub's "secret detected" alert
 
-GitHub flags the Google API key in `firebase-config.js` by its pattern. Firebase web keys are designed to be public. After restricting the key (step 3.2), close the alert as **Won't fix**, and keep `.github/secret_scanning.yml` in the repository so it isn't flagged again.
+GitHub flags the Google API key in `firebase-config.js` by its pattern. Firebase web keys are designed to be public. After restricting the key (step 3.2), close the alert as **Won't fix**, and keep `.github/secret_scanning.yml` in the repository so it isn't flagged again. 
