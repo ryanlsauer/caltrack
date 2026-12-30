@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-abt1aCX9ZNrQFMKy2g2RcyY7Ayr34hClqLsg45zQiBA=' 'sha256-bW9zqFw5AfJ6NxGCqkdV40A3g/evTboM25xm1KTzk0U=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-TTuJPCqcDsVbK9y1e5JZaMxmFQcbFxcWmTO39q4VpkQ=' 'sha256-OFf/OlADiOtpRjvariC1nNOaPZ08fIbLkzBDxSXB2gE=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "7.1";
+const APP_VERSION = "7.2";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -619,6 +619,7 @@ const IC = {
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.8 19.5h18.4L12 3.5z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2.5L4.8 13.4h6.1l-1.2 8.1 8.5-11h-6.2z"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 013 0V11M11 10V4.5a1.5 1.5 0 013 0V11M14 10.5V6a1.5 1.5 0 013 0v7.5c0 4-2.6 7-6.3 7-2.4 0-3.9-1.2-5.2-3.2L4 14.2a1.6 1.6 0 012.6-1.8L8 14"/></svg>'
@@ -1412,6 +1413,7 @@ function entrySub(e) {
   else if (e.qty != null && (e.foodId || e.srv || e.unit === "g" || e.unit === "pc")) parts.push(qtyText({ serving: e.srv || "serving", pcOne: e.pcOne, pcMany: e.pcMany, wu: e.wu }, e.qty, e.unit));
   else parts.push(e.est ? "Estimate" : "Quick add");
   if (e.est && parts[0] !== "Estimate") parts.push("estimate");
+  if (e.mods) parts.push("customized");
   return parts.join(" · ");
 }
 function density(f) { return num(f.cal) > 0 ? r1(num(f.pro) / num(f.cal) * 100) : 0; }
@@ -1485,6 +1487,7 @@ function logCustom(date, meal, name, emoji, cal, pro, extra = {}) {
 }
 function recalcEntry(e, f) {
   if (!f || f.kind === "meal") return e;
+  if (e.mods) return { ...e, name: f.name, emoji: f.emoji };
   const unit = e.unit || "srv";
   if (unit === "g" && !(num(f.grams) > 0)) return { ...e, name: f.name, emoji: f.emoji };
   const n = nutrFor(f, e.qty ?? 1, unit), out = { ...e };
@@ -2686,7 +2689,9 @@ function usageModel(windowDays = 45) {
     if (fd.kind === "recipe" && (fd.items || []).length) { const per = s / Math.max(0.25, num(fd.yields) || 1); fd.items.forEach(it => { const g = it.foodId && getFood(it.foodId); if (g) walk(g, toServings(g, num(it.qty), it.unit) * per, k, depth + 1); }); }
     else if (fd.kind === "food") add(fd, s, k);
   };
-  for (let i = 0; i < windowDays; i++) { const k = addDays(t, -i); composeDay(k).entries.forEach(e => { const fd = e.foodId && getFood(e.foodId); if (fd) walk(fd, toServings(fd, e.qty == null ? 1 : num(e.qty), e.unit || "srv"), k, 0); }); }
+  for (let i = 0; i < windowDays; i++) { const k = addDays(t, -i); composeDay(k).entries.forEach(e => {
+    if (e.mods && Array.isArray(e.mods.items)) { e.mods.items.forEach(it => { const g = it.foodId && getFood(it.foodId); if (g) walk(g, toServings(g, num(it.qty), it.unit || "srv"), k, 0); }); return; }
+    const fd = e.foodId && getFood(e.foodId); if (fd) walk(fd, toServings(fd, e.qty == null ? 1 : num(e.qty), e.unit || "srv"), k, 0); }); }
   return use;
 }
 const sumFrom = (u, fromKey) => Object.entries(u.byDay).reduce((a, [k, v]) => k >= fromKey ? a + v : a, 0);
@@ -3857,10 +3862,54 @@ function openPlaceEdit(name) {
    Entry editor
    ========================================================= */
 let EE = null;
+/* What went into a logged entry: a recipe's ingredients scaled to the portion, or the food itself */
+function entryBaseItems(e, f) {
+  if (e.mods && Array.isArray(e.mods.items)) return JSON.parse(JSON.stringify(e.mods.items));
+  if (f && f.kind === "recipe" && (f.items || []).length) {
+    const factor = toServings(f, e.qty ?? 1, e.unit || "srv") / Math.max(0.25, num(f.yields) || 1);
+    return f.items.map(it => ({ ...JSON.parse(JSON.stringify(it)), qty: Math.round(num(it.qty) * factor * 100) / 100 }));
+  }
+  if (f) return [{ foodId: f.id, qty: e.qty ?? 1, unit: e.unit || "srv" }];
+  return [{ foodId: null, name: e.name, emoji: e.emoji, qty: 1, unit: "srv", cal: num(e.cal), pro: num(e.pro), ...nutPick(e), serving: "as logged" }];
+}
+function itemsTotals(items) {
+  const ns = items.map(itemNutr), t = { cal: 0, pro: 0 };
+  ns.forEach(n => { t.cal += num(n.cal); t.pro += num(n.pro); });
+  // tiny extras (a splash of hot sauce) without data count as zero instead of erasing a known total
+  NUTS.forEach(n => { const need = ns.filter(x => num(x.cal) > 25); if (ns.some(x => hasNut(x, n.k)) && need.every(x => hasNut(x, n.k))) t[n.k] = nutRound(n.k, ns.reduce((a, x) => a + (hasNut(x, n.k) ? num(x[n.k]) : 0), 0)); });
+  return t;
+}
+function emHTML() {
+  const items = EE.items, t = itemsTotals(items), orig = EE.origCal;
+  const row = (it, i) => {
+    const fd = it.foodId ? getFood(it.foodId) : null, n = itemNutr(it), us = fd ? unitsFor(fd) : [];
+    return `<div class="em-row"><span class="em">${esc((fd && fd.emoji) || it.emoji || "🍽️")}</span>
+      <div class="em-main"><b>${esc((fd && fd.name) || it.name || "Ingredient")}</b><small id="emSub${i}" class="num">${fmt(n.cal)} cal · ${fmtG(n.pro)}</small></div>
+      <div class="em-qty"><button data-act="emStep" data-i="${i}" data-d="-1" aria-label="Less">−</button><input data-in="emQty" data-i="${i}" inputmode="decimal" value="${num(it.qty)}" aria-label="Amount"><button data-act="emStep" data-i="${i}" data-d="1" aria-label="More">+</button></div>
+      ${us.length > 1 ? `<select data-ch="emUnit" data-i="${i}" aria-label="Unit">${us.map(u => `<option value="${u.id}" ${(it.unit || "srv") === u.id ? "selected" : ""}>${u.id === "srv" ? "× " + esc(fd.serving || "serving") : u.id === "g" ? (fd.wUnit === "ml" ? "mL" : "g") : esc(pieceInfo(fd).many)}</option>`).join("")}</select>` : `<span class="em-unit">× ${esc((fd && fd.serving) || it.serving || "serving")}</span>`}
+      <button class="icon-btn plain" data-act="emDel" data-i="${i}" aria-label="Remove">${IC.close}</button></div>`;
+  };
+  return `<div class="em-head"><button class="link" data-act="emBack">${IC.chevL}Back</button><span class="eyebrow">Just this entry</span></div>
+    <h3 class="em-title">What went into it</h3>
+    <p class="hint" style="margin-top:0">Change amounts, remove things, or add extras. Your library ${EE.food && EE.food.kind === "recipe" ? "recipe" : "food"} stays as it is.</p>
+    <div class="em-list">${items.map(row).join("") || `<p class="hint center">No ingredients. Add something below.</p>`}</div>
+    <div class="btn-row" style="margin:10px 0 4px"><button class="btn small" data-act="emAdd">${IC.plus}From your library</button><button class="btn small" data-act="emCustomToggle">${IC.plus}Custom</button></div>
+    ${EE.emCustom ? `<div class="group em-custom"><div class="row"><span class="lbl">Name</span><input id="emcName" placeholder="Extra cheese"></div><div class="row"><span class="lbl">Calories</span><input id="emcCal" inputmode="decimal" placeholder="0"></div><div class="row"><span class="lbl">Protein</span><input id="emcPro" inputmode="decimal" placeholder="0"><span class="unit">g</span></div>${nutOn() ? NUTS.map(n => `<div class="row"><span class="lbl">${n.label} <small class="muted">optional</small></span><input id="emc_${n.k}" inputmode="decimal" placeholder="–" class="short"><span class="unit">${n.unit}</span></div>`).join("") : ""}</div><button class="btn small primary block" data-act="emCustomAdd" style="margin-top:8px">Add it</button>` : ""}
+    <div class="em-total" id="emTotal">${emTotalHTML(t, orig)}</div>
+    <button class="btn primary block" data-act="emApply" style="margin-top:12px">Use these amounts</button>`;
+}
+function emTotalHTML(t, orig) {
+  const diff = Math.round(t.cal - orig);
+  return `<div><span>This entry</span><b class="num">${fmt(t.cal)} cal · <b class="pro">${fmtG(t.pro)}</b></b></div>${diff ? `<em class="num">${diff > 0 ? "+" : "−"}${fmt(Math.abs(diff))} cal vs. as logged</em>` : ""}${nutOn() && nutText(t) ? `<small>${esc(nutText(t))}</small>` : ""}`;
+}
+function emRefreshTotals() {
+  const el = $("#emTotal"); if (el) el.innerHTML = emTotalHTML(itemsTotals(EE.items), EE.origCal);
+  EE.items.forEach((it, i) => { const s = $("#emSub" + i); if (s) { const n = itemNutr(it); s.textContent = `${fmt(n.cal)} cal · ${fmtG(n.pro)}`; } });
+}
 function openEntryEditor(date, id) {
   const e = composeDay(date).entries.find(x => x.id === id); if (!e) return;
   const food = getFood(e.foodId);
-  EE = { date, e: { ...e }, food, qty: e.qty ?? 1, unit: e.unit || "srv" };
+  EE = { date, e: { ...e }, food, qty: e.qty ?? 1, unit: e.unit || "srv", mode: "main" };
   openSheet({
     id: "entry", cls: "tall",
     html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Edit entry</h2><button class="link" data-act="eeSave">Save</button></div></div><div class="sheet-body" id="eeBody"></div>`,
@@ -3870,12 +3919,15 @@ function openEntryEditor(date, id) {
 }
 function renderEE() {
   const { e, food } = EE;
+  if (EE.mode === "mods") { setHTML($("#eeBody"), emHTML()); paintIcons($("#eeBody")); return; }
   $("#eeBody").innerHTML = `
     <div class="ed-hero"><span class="ed-emoji" style="display:grid;place-items:center">${esc(e.emoji || "🍽️")}</span><input class="ed-name" data-in="eeName" value="${esc(e.name)}" aria-label="Name"></div>
-    ${food ? `<div class="logger" style="border-radius:16px;background:var(--cell)">
+    ${e.mods ? `<div class="em-sum"><span class="em-sum-ic">${IC.sparkle}</span><div><b>Customized</b><span>${e.mods.items.length} ingredient${e.mods.items.length === 1 ? "" : "s"}, adjusted for this entry only</span></div></div>` : ""}
+    ${!e.mods && food ? `<div class="logger" style="border-radius:16px;background:var(--cell)">
       ${unitSeg(food, EE.unit, "eeUnit")}
       <div class="stepper"><button data-act="eeStep" data-d="-1" aria-label="Less">−</button><input id="eeQty" inputmode="decimal" value="${EE.qty}" data-in="eeQty" aria-label="Amount"><button data-act="eeStep" data-d="1" aria-label="More">+</button></div><div class="u-line" id="eeLine">${esc(unitLine(food, EE.qty, EE.unit))}</div>${food.kind !== "meal" ? `<button class="pg-line" id="eeGuide" data-act="openGuide" data-id="${esc(food.id)}" data-ee="1">${guideLine(food, EE.qty, EE.unit) || `<span class="pg-em">✋</span><span class="pg-t">How much is a serving?</span>`}<span class="pg-q">?</span></button>` : ""}
     </div>` : ""}
+    <div class="btn-row em-btns"><button class="btn small" data-act="eeMods">${IC.edit || IC.sparkle}${e.mods ? "Adjust ingredients" : food && food.kind === "recipe" ? "Adjust ingredients" : "Add or remove extras"}</button>${e.mods ? `<button class="link" data-act="eeModsReset">Back to the original</button>` : ""}</div>
     <div class="group" style="margin-top:14px">
       <div class="row"><span class="lbl">Calories</span><input id="eeCal" data-in="eeCal" inputmode="decimal" value="${e.cal}"></div>
       <div class="row"><span class="lbl">Protein</span><input id="eePro" data-in="eePro" inputmode="decimal" value="${e.pro}"><span class="unit">g</span></div>
@@ -4648,6 +4700,29 @@ Reply with only JSON: {"items":[{"i":0,"carbs":30,"fat":12,"fiber":3,"sugar":5,"
     closeSheet(topSheet("entry"));
     openFoodEditor(null, { name: e.name === "Quick add" ? "" : e.name, emoji: e.emoji && e.emoji !== "⚡" ? e.emoji : guessEmoji(e.name), cal, pro, ...nutPick(e), serving: "1 serving" }, { afterSave: f => updEntry(date, { ...e, cal, pro, foodId: f.id, name: f.name, emoji: f.emoji, qty: 1, unit: "srv", srv: f.serving }) });
   },
+  eeMods: () => { if (!EE) return; EE.items = entryBaseItems(EE.e, EE.food); EE.origCal = num(EE.e.cal); EE.mode = "mods"; EE.emCustom = false; renderEE(); $("#eeBody").scrollTop = 0; },
+  emBack: () => { if (!EE) return; EE.mode = "main"; renderEE(); },
+  emStep: el => { const it = EE.items[num(el.dataset.i)]; if (!it) return; const fd = it.foodId && getFood(it.foodId), u = it.unit || "srv", st = u === "g" ? 10 : u === "pc" ? 1 : 0.5; it.qty = Math.max(0, Math.round((num(it.qty) + num(el.dataset.d) * st) * 100) / 100); const inp = $(`[data-in=emQty][data-i="${el.dataset.i}"]`); if (inp) inp.value = it.qty; emRefreshTotals(); },
+  emDel: el => { EE.items.splice(num(el.dataset.i), 1); renderEE(); },
+  emAdd: () => openFoodPick("Add an ingredient", f => { if (!EE) return; const q = defaultQty(f); EE.items.push({ foodId: f.id, qty: q.qty, unit: q.unit }); renderEE(); }),
+  emCustomToggle: () => { EE.emCustom = !EE.emCustom; renderEE(); },
+  emCustomAdd: () => {
+    const name = ($("#emcName").value || "").trim(), c = evalNum($("#emcCal").value), p = evalNum($("#emcPro").value) || 0;
+    if (!name || !(c >= 0)) { toast("Add a name and calories."); return; }
+    const cn = {}; NUTS.forEach(n => { const i = $("#emc_" + n.k), v = i && i.value.trim() !== "" ? evalNum(i.value) : NaN; if (v >= 0) cn[n.k] = nutRound(n.k, v); });
+    EE.items.push({ foodId: null, name, emoji: guessEmoji(name), qty: 1, unit: "srv", cal: r0(c), pro: r1(p), ...cn, serving: "1 serving" }); EE.emCustom = false; renderEE();
+  },
+  emApply: () => {
+    if (!EE) return; const items = EE.items.filter(it => num(it.qty) > 0);
+    if (!items.length) { toast("Keep at least one ingredient, or delete the entry instead."); return; }
+    const t = itemsTotals(items); EE.e.cal = r0(t.cal); EE.e.pro = r1(t.pro); NK.forEach(k => delete EE.e[k]); Object.assign(EE.e, nutPick(t));
+    EE.e.mods = { items, at: Date.now() }; EE.mode = "main"; renderEE(); toast("Applied to this entry. Tap Save to keep it.");
+  },
+  eeModsReset: () => {
+    if (!EE) return; delete EE.e.mods;
+    if (EE.food) { const n = nutrFor(EE.food, EE.qty, EE.unit); EE.e.cal = r0(n.cal); EE.e.pro = r1(n.pro); NK.forEach(k => delete EE.e[k]); Object.assign(EE.e, nutPick(n)); }
+    renderEE(); toast("Back to the original. Tap Save to keep it.");
+  },
   eeSaveMeal: el => { const sec = el.dataset.sec; closeSheet(topSheet("entry")); setTimeout(() => ACT.saveMealTpl({ dataset: { sec } }), 320); },
   eeOpenFood: () => { const f = EE.food; closeSheet(topSheet("entry")); if (f) openFoodEditor(getFood(f.id) || f); },
   eeDelete: () => {
@@ -4752,6 +4827,7 @@ Reply with only JSON: {"items":[{"i":0,"carbs":30,"fat":12,"fiber":3,"sugar":5,"
 function mountedSettingsRefresh() { if (S.view === "settings") { mounted = null; render(); } }
 
 const IN = {
+  emQty: el => { const it = EE && EE.items && EE.items[num(el.dataset.i)]; if (!it) return; const v = evalNum(el.value); if (v >= 0) { it.qty = Math.round(v * 100) / 100; emRefreshTotals(); } },
   restOn: el => { putSettings({ train: { ...trainSettings(), restOn: el.checked } }); mountedSettingsRefresh(); },
   edPkg: el => { if (ED) ED.f._pkgIn = el.value; },
   edSuggest: el => { if (ED) { if (el.checked) delete ED.f.noSuggest; else ED.f.noSuggest = true; } },
@@ -4801,6 +4877,7 @@ const IN = {
   }
 };
 const CH = {
+  emUnit: el => { const it = EE && EE.items[num(el.dataset.i)], fd = it && it.foodId && getFood(it.foodId); if (!it || !fd) return; const u = el.value; if (u !== (it.unit || "srv")) { it.qty = convertQty(fd, it.qty, it.unit || "srv", u); it.unit = u; } renderEE(); },
   nutGoal: el => { const k = el.dataset.k, v = evalNum(el.value), g = { ...(settings().nutGoals || {}) }; if (el.value.trim() === "") delete g[k]; else if (v > 0 && v < 100000) g[k] = nutRound(k, v); else { el.value = nutGoal(k); return; } putSettings({ nutGoals: g }); },
   waterGoal: el => { const v = r0(evalNum(el.value)); if (v >= 250 && v <= 10000) { putSettings({ waterGoal: v }); mountedSettingsRefresh(); } else el.value = settings().waterGoal; },
   bottleMl: el => { const v = r0(evalNum(el.value)); if (v >= 50 && v <= 5000) { putSettings({ bottleMl: v }); mountedSettingsRefresh(); } else el.value = settings().bottleMl; },
@@ -6312,6 +6389,54 @@ header.top h1{background:linear-gradient(180deg,var(--text) 35%,color-mix(in srg
 .icon-btn.add{background:var(--accent);color:#fff;flex:none}
 .icon-btn.add svg{width:16px;height:16px}
 .rs-empty{display:flex;flex-direction:column;gap:4px;padding:14px 16px;font-size:13.5px;color:var(--text2)}
+</style>
+<style id="v72">
+/* desktop Today scrolls as one page; columns are as tall as their content */
+@media (min-width: 900px){
+  .main.today-mode{height:auto!important;overflow:visible!important;display:block!important}
+  .main.today-mode .today-grid{flex:none!important;min-height:0;align-items:start!important}
+  .tside,.tcol-a,.tcol-b,.tcol-c{overflow:visible!important;min-height:0!important;max-height:none!important}
+  .tcol-b .log{overflow:visible!important;flex:none!important;min-height:0}
+  .tcol-b .log-h{position:static!important}
+  .tcol-a .hero-ring,.tcol-a .hero-ring.three{max-width:360px!important}
+  .main.future .tcol-a,.main.future .tcol-c{overflow:visible!important}
+}
+/* no bright top-edge highlight on hover (it read as a white outline in dark mode) */
+@media (hover: hover){
+  .main:not(.today-mode) .card:hover,.tcol-c .card:hover{box-shadow:0 18px 40px -22px rgba(26,24,56,.28),0 2px 6px rgba(26,24,56,.05)!important}
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .card{box-shadow:var(--shadow)!important} :root:not([data-theme="light"]) .main:not(.today-mode) .card:hover,:root:not([data-theme="light"]) .tcol-c .card:hover{box-shadow:0 18px 40px -22px rgba(0,0,0,.6)!important} }
+:root[data-theme="dark"] .card{box-shadow:var(--shadow)!important}
+:root[data-theme="dark"] .main:not(.today-mode) .card:hover,:root[data-theme="dark"] .tcol-c .card:hover{box-shadow:0 18px 40px -22px rgba(0,0,0,.6)!important}
+/* adjusting a logged entry */
+.em-btns{margin:12px 0 0;align-items:center}
+.em-btns .btn svg{width:15px;height:15px}
+.em-sum{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 8%,var(--cell));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent)}
+.em-sum-ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);flex:none}
+.em-sum-ic svg{width:18px;height:18px}
+.em-sum b{display:block;font-size:15px}.em-sum span{font-size:13px;color:var(--text2)}
+.em-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.em-head .link{display:inline-flex;align-items:center;gap:4px;padding:6px 0}
+.em-head .link svg{width:16px;height:16px}
+.em-title{font-size:20px;margin:0 0 4px}
+.em-list{display:flex;flex-direction:column;background:var(--cell);border-radius:18px;box-shadow:inset 0 0 0 1px var(--line);overflow:clip}
+.em-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto 32px;align-items:center;gap:8px;padding:10px 8px 10px 12px}
+.em-row+.em-row{border-top:.5px solid var(--sep)}
+.em-row .em{width:34px;height:34px;font-size:18px}
+.em-main{min-width:0;display:flex;flex-direction:column}
+.em-main b{font-size:14.5px;line-height:1.25;overflow-wrap:anywhere}
+.em-main small{font-size:12px;color:var(--text2)}
+.em-qty{display:flex;align-items:center;gap:2px;background:var(--fill);border-radius:12px;padding:2px}
+.em-qty button{width:28px;height:30px;border:0;background:none;font-size:17px;color:var(--text);border-radius:9px}
+.em-qty input{width:40px;height:30px;border:0;background:none;text-align:center;font-weight:700;color:var(--text);outline:none}
+.em-row select{max-width:96px;height:32px;border:0;border-radius:10px;background:var(--fill);font-size:12.5px;font-weight:600;color:var(--text);padding:0 6px}
+.em-unit{font-size:12px;color:var(--text2);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width: 420px){ .em-row{grid-template-columns:34px minmax(0,1fr) auto 32px} .em-row select,.em-row .em-unit{grid-column:2 / 4;justify-self:start;max-width:100%} }
+.em-total{margin-top:14px;padding:12px 14px;border-radius:16px;background:var(--fill2);display:flex;flex-direction:column;gap:3px}
+.em-total div{display:flex;justify-content:space-between;align-items:baseline}
+.em-total span{font-size:13px;font-weight:650;color:var(--text2)}.em-total b{font-size:16px}.em-total b.pro{color:var(--pro)}
+.em-total em{font-style:normal;font-size:12.5px;font-weight:650;color:var(--accent)}
+.em-total small{font-size:12px;color:var(--text2)}
 </style>
 </body>
 </html>
