@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-TTuJPCqcDsVbK9y1e5JZaMxmFQcbFxcWmTO39q4VpkQ=' 'sha256-OFf/OlADiOtpRjvariC1nNOaPZ08fIbLkzBDxSXB2gE=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-fUBytoXDwf1d3Q7J7uJ+IVuW7AmqjUeZcFzFJkSnXNA=' 'sha256-IzTCO49zG0eaofJmHaAdgd6MMcQmNw6BcRBJuVWi/FY=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "7.2";
+const APP_VERSION = "7.3";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1615,8 +1615,19 @@ function doRender() {
     $$("#main .card, #main .hero, #main .week-nav, #main .kpis > *").forEach((c, i) => c.style.setProperty("--i", Math.min(i, 9)));
     clearTimeout(doRender.t); doRender.t = setTimeout(() => main.classList.remove("enter"), 1400);
   } else V.update(false);
-  paintIcons(main); renderSync(); refreshSheets();
+  paintIcons(main); renderSync(); refreshSheets(); requestAnimationFrame(updateSticky);
 }
+/* Desktop: keep the track column in view while the page scrolls. If it's taller than the window,
+   it scrolls until its bottom shows, then stays. */
+function updateSticky() {
+  $$(".stick-col").forEach(x => { x.classList.remove("stick-col"); x.style.top = ""; });
+  if (!isDesk() || S.view !== "today") return;
+  const side = $(".tside"), colA = $(".tcol-a"); if (!colA) return;
+  const el = side && getComputedStyle(side).display !== "contents" ? side : colA;
+  el.classList.add("stick-col");
+  el.style.top = Math.min(18, Math.round(window.innerHeight - el.offsetHeight - 18)) + "px";
+}
+window.addEventListener("resize", () => { clearTimeout(updateSticky.t); updateSticky.t = setTimeout(updateSticky, 120); });
 function tweenNum(el, to, fmtFn) {
   if (!el) return; const from = num(el.dataset.v); el.dataset.v = to;
   if (!el.dataset.init || matchMedia("(prefers-reduced-motion: reduce)").matches || Math.abs(to - from) < 1) { el.dataset.init = 1; el.textContent = fmtFn(to); return; }
@@ -1646,6 +1657,7 @@ VIEWS.today = {
         <div class="o3" id="tPlan"></div>
         <div class="o2" id="tNudge"></div>
         <div class="o25" id="tWeekRev"></div>
+        <div class="o25" id="tCoach"></div>
         <div class="o45" id="tFridge"></div>
 
       </div>
@@ -1713,6 +1725,13 @@ VIEWS.today = {
     setHTML($("#tNudge"), nudgeHTML(d));
     { const lastWk = addDays(weekStartOf(t), -7), dow = parseKey(t).getDay(), show = !past && !future && (dow === 0 || dow === 1) && settings().wsumHidden !== lastWk && weekReview(lastWk).n >= 3;
       setHTML($("#tWeekRev"), show ? `<section class="card wsum-card compact">${weekSummaryHTML(lastWk, true)}</section>` : ""); }
+    { let html = "";
+      if (!past && !future && !(settings().coachSeen && settings().coachSeen >= addDays(t, -13))) {
+        const c = goalCoach();
+        if (c.ready && c.conf !== "low" && (Math.abs(c.diffCal) >= 150 || (c.protein != null && Math.abs(c.diffPro) >= 15)))
+          html = `<section class="card coach-card"><div class="coach-h"><span class="eyebrow">Goal check-in</span><b>Your weight trend suggests ${fmt(c.target)} cal</b></div><p class="hint" style="margin:4px 0 10px">You’re set to ${fmt(c.curCal)} cal. Based on ${c.days} logged days and ${c.weighIns} weigh-ins, ${fmt(c.target)} cal fits your aim to ${c.aim.dir === "maintain" ? "maintain" : c.aim.dir + " " + r1(c.aim.rate) + " " + c.u + " a week"}.</p><div class="wr-foot"><button class="btn small primary" data-act="coachOpen">Review</button><button class="link" data-act="coachDismiss">Not now</button></div></section>`;
+      }
+      setHTML($("#tCoach"), html); }
     setHTML($("#tFridge"), past || future ? "" : fridgeHTML(d));
     setHTML($("#tPlan"), planHTML(d));
 
@@ -2497,6 +2516,58 @@ function historyNutHTML(N) {
       return `<div class="nd ${st}"><div class="nd-top"><b>${n.label}</b><span class="num">${ds.length ? fmtNut(n.k, avg) : "–"} <small>/ ${fmtNut(n.k, g)}</small></span></div><i class="nd-bar"><i style="width:${ds.length ? Math.min(100, avg / g * 100) : 0}%"></i></i><div class="nd-sub"><span class="muted">${ds.length ? (ds.length === days.length ? `All ${days.length} logged day${days.length === 1 ? "" : "s"}` : `${ds.length} of ${days.length} logged days`) : "No data yet"}</span></div></div>`;
     }).join("")}</div>`;
 }
+/* Goal coach: learn true maintenance from what you ate and how your weight actually moved, then suggest goals for your aim */
+function goalCoach() {
+  const s = settings(), u = s.wUnit || "lb", W = weightsMap(), t = todayKey(), K = u === "kg" ? 7700 : 3500, WIN = 35;
+  const pts = [], days = [];
+  for (let i = WIN; i >= 1; i--) {
+    const k = addDays(t, -i); if (W[k] != null) pts.push([WIN - i, num(W[k])]);
+    const d = composeDay(k); if (d.n && d.cal >= d.goalCal * 0.4) days.push(d);
+  }
+  const span = pts.length ? pts[pts.length - 1][0] - pts[0][0] : 0;
+  const aim = { dir: "maintain", rate: u === "kg" ? 0.25 : 0.5, ...(s.aim || {}) };
+  const ks = Object.keys(W).sort(), latest = ks.length ? num(W[ks[ks.length - 1]]) : null;
+  const need = { weighIns: Math.max(0, 4 - pts.length), span: Math.max(0, 14 - span), days: Math.max(0, 10 - days.length) };
+  if (need.weighIns || need.span || need.days) return { ready: false, need, have: { weighIns: pts.length, span, days: days.length }, aim, u, latest };
+  const reg = linReg(pts); if (!reg) return { ready: false, need, have: { weighIns: pts.length, span, days: days.length }, aim, u, latest };
+  const avgIn = days.reduce((a, d) => a + d.cal, 0) / days.length, maint = avgIn - reg.slope * K;
+  const conf = days.length >= 21 && pts.length >= 8 && span >= 21 ? "high" : days.length >= 14 && pts.length >= 5 ? "medium" : "low";
+  // pace guardrails: lose at most ~1% of body weight a week, gain at most ~0.5%
+  const lb = latest ? (u === "kg" ? latest * 2.2046 : latest) : null;
+  let rate = num(aim.rate), capped = false;
+  if (aim.dir === "lose" && latest) { const cap = latest * 0.01; if (rate > cap) { rate = cap; capped = true; } }
+  if (aim.dir === "gain" && latest) { const cap = latest * 0.005; if (rate > cap) { rate = cap; capped = true; } }
+  const delta = aim.dir === "lose" ? -rate * K / 7 : aim.dir === "gain" ? rate * K / 7 : 0;
+  let target = Math.round((maint + delta) / 25) * 25, floored = false;
+  const floor = Math.max(1400, Math.round(maint - 1000));
+  if (target < floor) { target = Math.round(floor / 25) * 25; floored = true; }
+  const proPerLb = aim.dir === "maintain" ? 0.8 : 0.9;
+  const protein = lb ? Math.min(240, Math.round(lb * proPerLb / 5) * 5) : null;
+  const cur = goalsAt(t);
+  return { ready: true, u, aim: { ...aim, rate }, capped, floored, maint: Math.round(maint / 10) * 10, avgIn: Math.round(avgIn), weekly: reg.slope * 7, days: days.length, weighIns: pts.length, span, conf, target, protein, latest,
+    diffCal: target - num(cur.goalCal), diffPro: protein != null ? protein - num(cur.goalPro) : 0, curCal: num(cur.goalCal), curPro: num(cur.goalPro) };
+}
+function coachHTML(where) {
+  const c = goalCoach(), u = c.u, step = u === "kg" ? [0.1, 0.25, 0.5, 0.75] : [0.25, 0.5, 0.75, 1];
+  const aimSeg = `<div class="seg coach-aim">${[["lose", "Lose"], ["maintain", "Maintain"], ["gain", "Gain"]].map(([v, l]) => `<button class="${c.aim.dir === v ? "on" : ""}" data-act="coachAim" data-v="${v}">${l}</button>`).join("")}</div>
+    ${c.aim.dir !== "maintain" ? `<div class="coach-pace"><span>Pace</span>${step.map(v => `<button class="chip ${Math.abs(num((settings().aim || {}).rate || (u === "kg" ? 0.25 : 0.5)) - v) < 0.001 ? "on" : ""}" data-act="coachPace" data-v="${v}">${v} ${u}/wk</button>`).join("")}</div>` : ""}`;
+  if (!c.ready) {
+    const h = c.have, parts = [c.need.weighIns ? `${c.need.weighIns} more weigh-in${c.need.weighIns === 1 ? "" : "s"}` : "", c.need.span ? `weigh-ins spread over ${c.need.span} more day${c.need.span === 1 ? "" : "s"}` : "", c.need.days ? `${c.need.days} more fully logged day${c.need.days === 1 ? "" : "s"}` : ""].filter(Boolean);
+    const pct = Math.round(Math.min(1, (Math.min(4, h.weighIns) / 4 + Math.min(14, h.span) / 14 + Math.min(10, h.days) / 10) / 3) * 100);
+    return `<div class="coach"><div class="coach-h"><span class="eyebrow">Goal coach</span><b>Learning your maintenance</b></div>${aimSeg}
+      <div class="coach-prog"><i style="width:${pct}%"></i></div>
+      <p class="hint">Needs ${parts.join(", ")}. CalTrack compares what you eat with how your weight actually moves, so it can suggest goals that fit you, not a formula. Weigh in a few times a week, at a similar time of day.</p></div>`;
+  }
+  const dirWord = c.weekly > 0.05 ? `up about ${r1(Math.abs(c.weekly))} ${u}` : c.weekly < -0.05 ? `down about ${r1(Math.abs(c.weekly))} ${u}` : "about steady";
+  const same = Math.abs(c.diffCal) < 50 && (c.protein == null || Math.abs(c.diffPro) < 5);
+  return `<div class="coach ready"><div class="coach-h"><span class="eyebrow">Goal coach</span><b>Your maintenance is about ${fmt(c.maint)} cal</b><i class="conf ${c.conf}">${c.conf === "high" ? "Confident" : c.conf === "medium" ? "Fairly confident" : "Early estimate"}</i></div>
+    <p class="coach-why">Over the last 5 weeks you averaged <b>${fmt(c.avgIn)} cal</b> on ${c.days} logged days, and your weight trended <b>${dirWord} a week</b> across ${c.weighIns} weigh-ins.</p>
+    ${aimSeg}
+    <div class="coach-sug"><div><span>Suggested</span><b class="num">${fmt(c.target)} cal</b>${c.protein != null ? `<b class="num pro">${fmtG(c.protein)} protein</b>` : ""}</div><div class="cs-now"><span>Now</span><b class="num">${fmt(c.curCal)} cal</b><b class="num pro">${fmtG(c.curPro)}</b></div></div>
+    <p class="hint">${c.aim.dir === "maintain" ? "Eating around maintenance keeps your weight steady." : `${c.aim.dir === "lose" ? "A deficit" : "A surplus"} of about ${fmt(Math.abs(c.target - c.maint))} cal a day targets ${c.aim.dir === "lose" ? "losing" : "gaining"} ${r1(c.aim.rate)} ${u} a week.`}${c.capped ? ` Pace is capped at a sustainable ${c.aim.dir === "lose" ? "1%" : "0.5%"} of body weight a week.` : ""}${c.floored ? " The target is held at a safe minimum." : ""} Protein is ${c.aim.dir === "maintain" ? "0.8" : "0.9"} g per pound of your latest weight.</p>
+    ${same ? `<p class="coach-ok">${IC.check}Your goals already match.</p>` : `<button class="btn primary block" data-act="coachApply">Use these goals</button>`}
+    ${where === "settings" ? `<p class="hint">Applies from today${trainSettings().on ? ", and shifts your training and rest-day goals by the same amount" : ""}. This is a guide, not medical advice.</p>` : ""}</div>`;
+}
 function maintenanceEstimate() {
   const t = todayKey(), u = settings().wUnit || "lb", W = weightsMap(), pts = [];
   let cal = 0, nd = 0;
@@ -2522,6 +2593,7 @@ function historyWeightHTML(N) {
       <div class="kpi" style="background:var(--fill2);border-radius:16px"><div class="k">Weekly rate</div><div class="v num" style="font-size:22px">${reg ? (reg.slope > 0 ? "+" : "") + r1(reg.slope * 7) : "–"} <small>${u}/wk</small></div></div>
       <div class="kpi" style="background:var(--fill2);border-radius:16px"><div class="k">Est. maintenance</div><div class="v num" style="font-size:22px">${m ? fmt(m.cal) : "–"} <small>${m ? "cal" : ""}</small></div></div>
     </div>
+    ${(() => { const c = goalCoach(); return c.ready ? `<div class="coach-mini"><span>For your aim to ${c.aim.dir === "maintain" ? "maintain" : c.aim.dir + " " + r1(c.aim.rate) + " " + c.u + "/wk"}: <b class="num">${fmt(c.target)} cal</b>${c.protein != null ? ` and <b class="num pro">${fmtG(c.protein)}</b> protein` : ""}</span><button class="link" data-act="coachOpen">Review</button></div>` : ""; })()}
     <p class="hint" style="margin:10px 2px 0">${m ? `Estimated maintenance compares what you ate over ${m.days} logged days with how your weight trended in the last four weeks. It’s rough, and it sharpens the more consistently you log.` : "Estimated maintenance appears once you have about two weeks of weigh-ins and at least 10 logged days in the last four weeks."}</p>`;
 }
 function streakInfo() {
@@ -2805,6 +2877,7 @@ VIEWS.settings = {
       </div>
       ${(() => { const W = weightsMap(), ks = Object.keys(W).sort(); if (!ks.length) return ""; const w = W[ks[ks.length - 1]], u = s.wUnit || "lb", lb = u === "kg" ? w * 2.2046 : w; return `<div class="sug"><b>Protein from your latest weigh-in (${r1(w)} ${u})</b><span>A common target for active people is 0.7 to 1 g per pound: ${r0(lb * 0.7)} to ${r0(lb)} g a day.</span><button class="btn small" data-act="pcUse" data-v="${r0(lb * 0.8)}">Use ${r0(lb * 0.8)} g</button></div>`; })()}
       <p class="hint">${modeText}, and protein reaches its goal. Changes apply from today, and you can choose to apply them to past days too.</p>
+      <div id="setCoach">${coachHTML("settings")}</div>
     </section>
     <section class="set-sec"><h3>Water</h3>
       <div class="group">
@@ -4397,6 +4470,19 @@ Reply with only JSON: {"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450} (gr
   rsAdd: el => { const st = shopState(), x = restockSuggestions(st.range).find(r => r.f.id === el.dataset.id); if (!x) return; saveShop({ items: st.items.concat([{ id: uid(), name: x.f.name, foodId: x.f.id, emoji: x.f.emoji, qty: x.amount, servings: Math.round(x.servings * 10) / 10, auto: true }]) }); toast(`Added ${x.f.name}`); },
   rsAll: () => { const st = shopState(), xs = restockSuggestions(st.range); saveShop({ items: st.items.concat(xs.map(x => ({ id: uid(), name: x.f.name, foodId: x.f.id, emoji: x.f.emoji, qty: x.amount, servings: Math.round(x.servings * 10) / 10, auto: true }))) }); toast(`Added ${xs.length} item${xs.length === 1 ? "" : "s"}`); },
   rsSkip: el => { const st = shopState(), f = getFood(el.dataset.id); saveShop({ skip: { ...st.skip, [el.dataset.id]: addDays(todayKey(), 7) } }); if (f) toast(`${f.name} hidden for a week`, { undo: () => { const s2 = shopState(), sk = { ...s2.skip }; delete sk[el.dataset.id]; saveShop({ skip: sk }); } }); },
+  coachAim: el => { putSettings({ aim: { ...(settings().aim || {}), dir: el.dataset.v } }); mountedSettingsRefresh(); render(); },
+  coachPace: el => { putSettings({ aim: { ...(settings().aim || {}), rate: num(el.dataset.v) } }); mountedSettingsRefresh(); render(); },
+  coachApply: () => {
+    const c = goalCoach(); if (!c.ready) return;
+    const tr = trainSettings(), diff = c.target - c.curCal;
+    setGoals({ goalCal: c.target, ...(c.protein != null ? { goalPro: c.protein } : {}) });
+    if (tr.on) putSettings({ train: { ...tr, cal: Math.max(1200, num(tr.cal) + diff), restCal: Math.max(1200, num(tr.restCal) + diff) } });
+    putSettings({ coachSeen: todayKey() });
+    toast(`Goals updated to ${fmt(c.target)} cal${c.protein != null ? ` and ${fmtG(c.protein)} protein` : ""}`);
+    mountedSettingsRefresh(); render();
+  },
+  coachOpen: () => { S.view = "settings"; render(); setTimeout(() => { const el = $("#setCoach"); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120); },
+  coachDismiss: () => { putSettings({ coachSeen: todayKey() }); render(); },
   wsumPrev: () => { S.sumWeek = addDays(S.sumWeek || addDays(weekStartOf(todayKey()), -7), -7); render(); },
   wsumNext: () => { const cur = weekStartOf(todayKey()), n = addDays(S.sumWeek || addDays(cur, -7), 7); S.sumWeek = n > cur ? cur : n; render(); },
   wsumOpen: () => { S.sumWeek = addDays(weekStartOf(todayKey()), -7); S.view = "history"; render(); },
@@ -6437,6 +6523,36 @@ header.top h1{background:linear-gradient(180deg,var(--text) 35%,color-mix(in srg
 .em-total span{font-size:13px;font-weight:650;color:var(--text2)}.em-total b{font-size:16px}.em-total b.pro{color:var(--pro)}
 .em-total em{font-style:normal;font-size:12.5px;font-weight:650;color:var(--accent)}
 .em-total small{font-size:12px;color:var(--text2)}
+</style>
+<style id="v73">
+@media (min-width: 900px){ .stick-col{position:sticky!important;align-self:start!important;transition:top .2s ease} }
+/* goal coach */
+.coach{margin-top:14px;padding:16px;border-radius:20px;background:var(--cell);box-shadow:inset 0 0 0 1px var(--line)}
+.coach.ready{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 7%,var(--cell)),var(--cell));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 20%,transparent)}
+.coach-h{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.coach-h b{font-size:17px;letter-spacing:-.01em}
+.conf{align-self:flex-start;font-style:normal;font-size:11px;font-weight:750;padding:3px 8px;border-radius:999px;margin-top:4px;background:var(--fill);color:var(--text2)}
+.conf.high{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}
+.conf.medium{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.coach-why{font-size:13.5px;color:var(--text2);margin:0 0 12px;line-height:1.45}.coach-why b{color:var(--text)}
+.coach-aim{margin-bottom:8px}
+.coach-pace{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px}
+.coach-pace>span{font-size:12.5px;font-weight:650;color:var(--text2);margin-right:2px}
+.coach-pace .chip{height:32px;font-size:13px}
+.coach-pace .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.coach-prog{height:6px;border-radius:999px;background:var(--fill);overflow:hidden;margin:4px 0 8px}
+.coach-prog>i{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .6s var(--glide)}
+.coach-sug{display:grid;grid-template-columns:1.3fr 1fr;gap:8px;margin:4px 0 10px}
+.coach-sug>div{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:16px;background:var(--cell);box-shadow:inset 0 0 0 1px var(--line)}
+.coach-sug>div:first-child{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.coach-sug span{font-size:12px;font-weight:700;color:var(--text2)}
+.coach-sug b{font-size:20px;font-weight:800;letter-spacing:-.02em}.coach-sug b.pro{font-size:15px;color:var(--pro)}
+.cs-now b{font-size:16px!important;color:var(--text2)}.cs-now b.pro{color:var(--text2)!important}
+.coach-ok{display:flex;align-items:center;gap:6px;font-weight:650;color:var(--good);margin:6px 0 0}
+.coach-ok svg{width:16px;height:16px}
+.coach-mini{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--accent) 8%,var(--cell));font-size:13.5px}
+.coach-mini b.pro{color:var(--pro)}
+.coach-card{padding:16px 18px}
 </style>
 </body>
 </html>
