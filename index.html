@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-fUBytoXDwf1d3Q7J7uJ+IVuW7AmqjUeZcFzFJkSnXNA=' 'sha256-IzTCO49zG0eaofJmHaAdgd6MMcQmNw6BcRBJuVWi/FY=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-W1TUZoPXSoY34IyBqcj3PqsbLS/D5SknrEEySOaZmfc=' 'sha256-GBjfOFItQLYeMLhznGqkpaFt9aDw55Qae7cA7QRfd+0=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "7.3";
+const APP_VERSION = "7.4";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -2568,6 +2568,120 @@ function coachHTML(where) {
     ${same ? `<p class="coach-ok">${IC.check}Your goals already match.</p>` : `<button class="btn primary block" data-act="coachApply">Use these goals</button>`}
     ${where === "settings" ? `<p class="hint">Applies from today${trainSettings().on ? ", and shifts your training and rest-day goals by the same amount" : ""}. This is a guide, not medical advice.</p>` : ""}</div>`;
 }
+/* ---------- History analytics ---------- */
+function histData(N) {
+  const t = todayKey(), days = [];
+  for (let i = N - 1; i >= 0; i--) days.push(composeDay(addDays(t, -i)));
+  const done = days.filter(d => d.n && d.date < t);   // finished, logged days (today isn't over yet)
+  const wOn = waterOn();
+  const rows = done.map(d => { const ev = evalDay(d); return { d, ev, dow: parseKey(d.date).getDay(), wHit: wOn && d.goalWater > 0 && d.water >= d.goalWater, wLogged: d.water > 0, nuts: dayNuts(d.entries) }; });
+  return { N, t, days, done, rows, wOn };
+}
+const pctOf = (a, b) => b ? Math.round(a / b * 100) : null;
+function histInsights(H) {
+  const out = [], R = H.rows, DOW = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+  if (R.length < 4) return out;
+  // weekday rhythm for protein and for both goals
+  [["proOK", "protein"], ["hit", "both goals"]].forEach(([k, word]) => {
+    const by = Array.from({ length: 7 }, (_, i) => R.filter(r => r.dow === i)).map((rs, i) => ({ i, n: rs.length, rate: rs.length ? rs.filter(r => r.ev[k]).length / rs.length : null })).filter(x => x.n >= 2);
+    if (by.length < 4) return;
+    const best = by.reduce((a, b) => b.rate > a.rate ? b : a), worst = by.reduce((a, b) => b.rate < a.rate ? b : a);
+    if (best.rate - worst.rate >= 0.34) out.push({ s: (best.rate - worst.rate) * 100 + (k === "proOK" ? 6 : 0), em: "📅", tone: "accent", title: `${DOW[best.i]} are your strongest`, text: `You hit ${word} on ${Math.round(best.rate * 100)}% of ${DOW[best.i]} but only ${Math.round(worst.rate * 100)}% of ${DOW[worst.i]}.` });
+  });
+  // weekends vs weekdays
+  const we = R.filter(r => r.dow === 0 || r.dow === 6), wd = R.filter(r => r.dow > 0 && r.dow < 6);
+  if (we.length >= 2 && wd.length >= 3) {
+    const a = we.reduce((s, r) => s + r.d.cal, 0) / we.length, b = wd.reduce((s, r) => s + r.d.cal, 0) / wd.length, diff = a - b;
+    if (Math.abs(diff) >= 200) out.push({ s: Math.min(70, Math.abs(diff) / 8), em: diff > 0 ? "🎉" : "🧘", tone: "warn", title: `Weekends run ${diff > 0 ? "higher" : "lower"}`, text: `You average ${fmt(a)} cal on weekends versus ${fmt(b)} on weekdays, ${fmt(Math.abs(diff))} ${diff > 0 ? "more" : "less"} a day.` });
+  }
+  // water and protein go together?
+  if (H.wOn) {
+    const wy = R.filter(r => r.wHit), wn = R.filter(r => r.wLogged && !r.wHit).concat(R.filter(r => !r.wLogged));
+    if (wy.length >= 3 && wn.length >= 3) {
+      const a = wy.filter(r => r.ev.proOK).length / wy.length, b = wn.filter(r => r.ev.proOK).length / wn.length;
+      if (a - b >= 0.2) out.push({ s: (a - b) * 100, em: "💧", tone: "water", title: "Hydrated days go better", text: `On days you hit your water goal, you hit protein ${Math.round(a * 100)}% of the time, versus ${Math.round(b * 100)}% on other days.` });
+    }
+    const wRate = R.filter(r => r.wHit).length / R.length;
+    if (wRate < 0.3 && R.filter(r => r.wLogged).length >= 3) out.push({ s: 35, em: "🚰", tone: "water", title: "Water is your weak lane", text: `You reached your water goal on ${Math.round(wRate * 100)}% of days. Your average is ${fmtWater(R.reduce((s, r) => s + r.d.water, 0) / R.length)} against a ${fmtWater(settings().waterGoal || 3000)} goal.` });
+  }
+  // late-night eating
+  let late = 0, tot = 0; R.forEach(r => r.d.entries.forEach(e => { const h = new Date(num(e.t)).getHours(); tot += num(e.cal); if (h >= 20 || h < 4) late += num(e.cal); }));
+  if (tot && late / tot >= 0.2) out.push({ s: late / tot * 100, em: "🌙", tone: "accent", title: "A lot happens after 8 pm", text: `${Math.round(late / tot * 100)}% of your calories come after 8 pm. Moving some of that earlier can make the day easier to plan.` });
+  // protein near-misses
+  const near = R.filter(r => !r.ev.proOK && r.d.goalPro - r.d.pro <= 15);
+  if (near.length >= 3) out.push({ s: 30 + near.length * 4, em: "🎯", tone: "pro", title: "So close on protein", text: `${near.length} day${near.length === 1 ? "" : "s"} missed protein by 15 g or less. One yogurt or shake would have closed ${near.length === 1 ? "it" : "them"}.` });
+  // sodium
+  if (nutOn()) {
+    const sd = R.filter(r => r.nuts.sod.known), over = sd.filter(r => r.nuts.sod.v > nutGoal("sod"));
+    if (sd.length >= 4 && over.length / sd.length >= 0.4) out.push({ s: over.length / sd.length * 70, em: "🧂", tone: "bad", title: "Sodium runs high", text: `You went over your ${fmtNut("sod", nutGoal("sod"))} limit on ${over.length} of ${sd.length} days, averaging ${fmtNut("sod", sd.reduce((s, r) => s + r.nuts.sod.v, 0) / sd.length)}.` });
+    const fb = R.filter(r => r.nuts.fiber.known);
+    if (fb.length >= 4) { const avg = fb.reduce((s, r) => s + r.nuts.fiber.v, 0) / fb.length; if (avg < nutGoal("fiber") * 0.5) out.push({ s: 28, em: "🥦", tone: "good", title: "Room for more fiber", text: `You average ${fmtNut("fiber", avg)} of fiber a day, about ${Math.round(avg / nutGoal("fiber") * 100)}% of the ${fmtNut("fiber", nutGoal("fiber"))} goal.` }); }
+  }
+  // calorie trend, first half vs second half
+  if (R.length >= 10) {
+    const half = Math.floor(R.length / 2), a = R.slice(0, half), b = R.slice(half), ca = a.reduce((s, r) => s + r.d.cal, 0) / a.length, cb = b.reduce((s, r) => s + r.d.cal, 0) / b.length;
+    if (Math.abs(cb - ca) >= 150) out.push({ s: Math.min(60, Math.abs(cb - ca) / 6), em: cb > ca ? "📈" : "📉", tone: "accent", title: `Calories are trending ${cb > ca ? "up" : "down"}`, text: `Your recent days average ${fmt(cb)} cal, ${fmt(Math.abs(cb - ca))} ${cb > ca ? "more" : "less"} than earlier in this range.` });
+  }
+  // consistency
+  const loggedPct = H.done.length / Math.max(1, H.N - 1);
+  if (loggedPct < 0.7 && H.N >= 14) out.push({ s: 22, em: "📝", tone: "accent", title: "Gaps in your log", text: `You logged ${H.done.length} of the last ${H.N - 1} days. Fuller logs make these trends and your goal coach sharper.` });
+  const st = streakInfo(); if (st.cur >= 3) out.push({ s: 40 + st.cur, em: "🔥", tone: "good", title: `${st.cur}-day streak`, text: `You’ve hit both goals ${st.cur} days in a row${st.best > st.cur ? `. Your best is ${st.best}` : ", your best yet"}.` });
+  return out.sort((a, b) => b.s - a.s).slice(0, 6);
+}
+/* ---------- chart pieces ---------- */
+function ringGauge(pct, color, label, sub) {
+  const r = 30, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, (pct || 0) / 100));
+  return `<div class="gauge"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="${r}" class="g-track"/><circle cx="38" cy="38" r="${r}" class="g-val" style="stroke:${color};stroke-dasharray:${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg><b class="num">${pct == null ? "–" : pct + "<small>%</small>"}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+}
+function waterChart(H) {
+  const ds = H.days, n = ds.length, W = 320, Ht = 120, g = num(settings().waterGoal) || 3000, max = Math.max(g * 1.4, ...ds.map(d => d.water));
+  const bw = W / n, y = v => Ht - v / max * Ht;
+  const bars = ds.map((d, i) => { const h = Math.max(d.water ? 2 : 0, d.water / max * Ht), hit = d.water >= g; return `<rect x="${(i * bw + bw * 0.18).toFixed(1)}" y="${(Ht - h).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, bw * 0.3).toFixed(1)}" class="${hit ? "wb hit" : "wb"}"><title>${dateShort(d.date)}: ${fmtWater(d.water)}</title></rect>`; }).join("");
+  return `<svg class="mini-chart" viewBox="0 0 ${W} ${Ht + 2}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}" class="goal-line"/>${bars}</svg>`;
+}
+function rhythmHeat(H) {
+  const R = H.rows, rows = [["Calories", r => r.ev.calOK], ["Protein", r => r.ev.proOK], ...(H.wOn ? [["Water", r => r.wHit]] : []), ["Both", r => r.ev.hit]];
+  const cell = (rs, fn) => { if (!rs.length) return `<td class="hm none">·</td>`; const p = rs.filter(fn).length / rs.length; return `<td class="hm" style="--p:${p.toFixed(2)}" title="${Math.round(p * 100)}% of ${rs.length} day${rs.length === 1 ? "" : "s"}">${Math.round(p * 100)}</td>`; };
+  const byDow = Array.from({ length: 7 }, (_, i) => R.filter(r => r.dow === i));
+  return `<table class="heat"><thead><tr><th></th>${"SMTWTFS".split("").map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(([l, fn]) => `<tr><th>${l}</th>${byDow.map(rs => cell(rs, fn)).join("")}</tr>`).join("")}</tbody></table>`;
+}
+function timingHTML(H) {
+  const parts = [["Morning", 4, 11, "#FFB020"], ["Afternoon", 11, 17, "#FF7A33"], ["Evening", 17, 22, "#7E6BFF"], ["Late night", 22, 28, "#3A3570"]];
+  const sums = parts.map(() => 0), firsts = [], lasts = []; let tot = 0;
+  H.rows.forEach(r => { const ts = r.d.entries.map(e => num(e.t)).filter(Boolean).sort((a, b) => a - b); if (ts.length) { const f = new Date(ts[0]), l = new Date(ts[ts.length - 1]); firsts.push(f.getHours() * 60 + f.getMinutes()); lasts.push(l.getHours() * 60 + l.getMinutes()); }
+    r.d.entries.forEach(e => { let h = new Date(num(e.t)).getHours(); if (h < 4) h += 24; const i = parts.findIndex(p => h >= p[1] && h < p[2]); if (i >= 0) { sums[i] += num(e.cal); tot += num(e.cal); } }); });
+  if (!tot) return `<p class="hint">Appears once you’ve logged a few days.</p>`;
+  const med = a => { const s = a.slice().sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }, tm = m => { const h = Math.floor(m / 60), mi = Math.round(m % 60); return `${h % 12 || 12}:${pad(mi)} ${h < 12 ? "AM" : "PM"}`; };
+  return `<div class="tod-bar">${parts.map((p, i) => sums[i] ? `<i style="flex:${sums[i]};background:${p[3]}" title="${p[0]}: ${Math.round(sums[i] / tot * 100)}%"></i>` : "").join("")}</div>
+    <div class="tod-legend">${parts.map((p, i) => `<span><i style="background:${p[3]}"></i>${p[0]}<b class="num">${Math.round(sums[i] / tot * 100)}%</b></span>`).join("")}</div>
+    ${firsts.length ? `<div class="tod-times"><div><span>Usual first bite</span><b class="num">${tm(med(firsts))}</b></div><div><span>Usual last bite</span><b class="num">${tm(med(lasts))}</b></div><div><span>Eating window</span><b class="num">${r1((med(lasts) - med(firsts)) / 60)} h</b></div></div>` : ""}`;
+}
+function macroHTML(H) {
+  const rs = H.rows.filter(r => r.nuts.carb.known && r.nuts.fat.known && r.nuts.carb.known >= r.d.n * 0.6);
+  if (rs.length < 3) return `<p class="hint">Needs a few days with carb and fat data. Settings > Other nutrients can fill in your library.</p>`;
+  const P = rs.reduce((s, r) => s + r.d.pro, 0) / rs.length, C = rs.reduce((s, r) => s + r.nuts.carb.v, 0) / rs.length, F = rs.reduce((s, r) => s + r.nuts.fat.v, 0) / rs.length;
+  const kc = [P * 4, C * 4, F * 9], tot = kc.reduce((a, b) => a + b, 0), cols = ["var(--pro)", "#FFB020", "#7E6BFF"], names = ["Protein", "Carbs", "Fat"], grams = [P, C, F];
+  let acc = 0; const r = 42, c = 2 * Math.PI * r;
+  const arcs = kc.map((v, i) => { const f = v / tot, s = `<circle cx="55" cy="55" r="${r}" class="donut" style="stroke:${cols[i]};stroke-dasharray:${(c * f).toFixed(2)} ${c.toFixed(2)};stroke-dashoffset:${(-c * acc).toFixed(2)}"/>`; acc += f; return s; }).join("");
+  return `<div class="macro"><svg viewBox="0 0 110 110" class="donut-svg" aria-hidden="true"><circle cx="55" cy="55" r="${r}" class="donut-track"/>${arcs}<text x="55" y="52" text-anchor="middle" class="dn-big">${fmt(tot)}</text><text x="55" y="66" text-anchor="middle" class="dn-sm">cal / day</text></svg>
+    <div class="macro-leg">${names.map((nm, i) => `<div><i style="background:${cols[i]}"></i><span>${nm}</span><b class="num">${Math.round(kc[i] / tot * 100)}%</b><small class="num">${fmt(grams[i])} g</small></div>`).join("")}</div></div>
+    <p class="hint">From ${rs.length} logged days with carb and fat data.</p>`;
+}
+function gridHTML() {
+  const t = todayKey(), start = addDays(t, -(parseKey(t).getDay()) - 7 * 11), wOn = waterOn();
+  let cols = "";
+  for (let w = 0; w < 12; w++) {
+    let cells = "";
+    for (let i = 0; i < 7; i++) {
+      const k = addDays(start, w * 7 + i); if (k > t) { cells += `<i class="gd future"></i>`; continue; }
+      const d = composeDay(k), ev = evalDay(d);
+      const cls = !d.n ? "none" : ev.hit ? "both" : ev.proOK ? "pro" : ev.calOK ? "cal" : "logged";
+      cells += `<i class="gd ${cls}${k === t ? " today" : ""}${wOn && d.goalWater && d.water >= d.goalWater ? " w" : ""}" title="${dateShort(k)}${d.n ? `: ${fmt(d.cal)} cal, ${fmtG(d.pro)}` : ": nothing logged"}"></i>`;
+    }
+    cols += `<div class="gcol">${cells}</div>`;
+  }
+  return `<div class="grid-wrap"><div class="g-days">${"SMTWTFS".split("").map(c => `<span>${c}</span>`).join("")}</div><div class="grid12">${cols}</div></div><div class="g-legend"><span><i class="gd both"></i>Both goals</span><span><i class="gd pro"></i>Protein only</span><span><i class="gd cal"></i>Calories only</span><span><i class="gd logged"></i>Logged</span>${wOn ? `<span><i class="gd none w"></i>Water hit</span>` : ""}</div>`;
+}
 function maintenanceEstimate() {
   const t = todayKey(), u = settings().wUnit || "lb", W = weightsMap(), pts = [];
   let cal = 0, nd = 0;
@@ -2613,24 +2727,59 @@ function rangeStats(n) {
   return { tracked, hits, avgCal: tracked ? cal / tracked : 0, avgPro: tracked ? pro / tracked : 0, rate: tracked ? Math.round(hits / tracked * 100) : null };
 }
 VIEWS.history = {
-  mount: () => `<header class="top"><div><h1>History</h1><p class="sub">Every day you’ve tracked</p></div><div class="top-actions"><span class="sync-slot"></span><button class="icon-btn gear m-only" data-act="nav" data-v="settings" aria-label="Settings"><span data-ic="settings"></span></button></div></header>
-    <div class="kpis" id="hKpis"></div>
+  mount: () => `<header class="top"><div><span class="eyebrow">Your patterns</span><h1>History</h1><p class="sub">What your logs say about you</p></div><div class="top-actions"><span class="sync-slot"></span><button class="icon-btn gear m-only" data-act="nav" data-v="settings" aria-label="Settings"><span data-ic="settings"></span></button></div></header>
+    <div class="h-range" id="hRange"></div>
+    <div class="kpis kpis5" id="hKpis"></div>
     <div class="hist-grid" style="margin-top:14px">
+      <section class="card ins-card hist-wide" id="hIns"></section>
       <section class="card cal-card" id="hCal"></section>
       <section class="card wsum-card" id="hWeek"></section>
       <section class="card chart-card" id="hChart"></section>
+      <section class="card score-card" id="hScore"></section>
+      <section class="card water-card" id="hWater"></section>
+      <section class="card tod-card" id="hTod"></section>
+      <section class="card heat-card" id="hHeat"></section>
+      <section class="card macro-card" id="hMacro"></section>
+      <section class="card grid-card hist-wide" id="hGrid"></section>
       <section class="card nut-card" id="hNut"></section>
       <section class="card chart-card hist-wide" id="hWeight"></section>
       <section id="hTop"></section>
       <section id="hList"></section>
     </div>`,
   update() {
-    const st = streakInfo(), s7 = rangeStats(7), s30 = rangeStats(30);
+    const st = streakInfo(), HN = S.histRange, HD = histData(HN), R = HD.rows, nR = R.length;
+    setHTML($("#hRange"), `<div class="seg h-seg">${[7, 30, 90].map(n => `<button class="${HN === n ? "on" : ""}" data-act="histRange" data-n="${n}">${n === 7 ? "7 days" : n === 30 ? "30 days" : "90 days"}</button>`).join("")}</div><span class="h-range-note">${nR ? `${nR} finished day${nR === 1 ? "" : "s"} logged` : "No finished days logged yet"}</span>`);
+    const avg = (fn) => nR ? R.reduce((s, r) => s + fn(r), 0) / nR : null;
+    const hitPct = pctOf(R.filter(r => r.ev.hit).length, nR), wAvg = avg(r => r.d.water);
     $("#hKpis").innerHTML = `
-      <div class="card kpi streak"><div class="k">Current streak</div><div class="v num">${st.cur} <small>day${st.cur === 1 ? "" : "s"}</small></div></div>
-      <div class="card kpi"><div class="k">Best streak</div><div class="v num">${st.best} <small>day${st.best === 1 ? "" : "s"}</small></div></div>
-      <div class="card kpi"><div class="k">Hit rate, 30 days</div><div class="v num">${s30.rate == null ? "–" : s30.rate + "<small>%</small>"}</div></div>
-      <div class="card kpi"><div class="k">7-day average</div><div class="v num">${s7.tracked ? fmt(s7.avgCal) : "–"} <small>${s7.tracked ? "cal · " + fmtG(s7.avgPro) : ""}</small></div></div>`;
+      <div class="card kpi streak"><div class="k">Current streak</div><div class="v num">${st.cur} <small>day${st.cur === 1 ? "" : "s"}</small></div><div class="kpi-sub">best ${st.best}</div></div>
+      <div class="card kpi"><div class="k">Hit rate</div><div class="v num">${hitPct == null ? "–" : hitPct + "<small>%</small>"}</div><div class="kpi-sub">both goals</div></div>
+      <div class="card kpi"><div class="k">Avg calories</div><div class="v num">${nR ? fmt(avg(r => r.d.cal)) : "–"}</div><div class="kpi-sub">${nR ? "goal " + fmt(avg(r => r.d.goalCal)) : "&nbsp;"}</div></div>
+      <div class="card kpi"><div class="k">Avg protein</div><div class="v num pro">${nR ? fmtG(avg(r => r.d.pro)) : "–"}</div><div class="kpi-sub">${nR ? "goal " + fmtG(avg(r => r.d.goalPro)) : "&nbsp;"}</div></div>
+      ${HD.wOn ? `<div class="card kpi"><div class="k">Avg water</div><div class="v num wtr">${nR ? fmtWater(wAvg) : "–"}</div><div class="kpi-sub">${nR ? `${R.filter(r => r.wHit).length} of ${nR} days hit` : "&nbsp;"}</div></div>` : ""}`;
+    // highlights
+    const ins = histInsights(HD);
+    setHTML($("#hIns"), `<div class="cal-head"><div><span class="eyebrow">Highlights · last ${HN} days</span><h3>What stands out</h3></div></div>${ins.length ? `<div class="ins-grid">${ins.map(x => `<div class="ins ${x.tone}"><span class="ins-em">${x.em}</span><div><b>${esc(x.title)}</b><p>${esc(x.text)}</p></div></div>`).join("")}</div>` : `<p class="hint">Highlights appear after about a week of logging. Keep going and CalTrack will point out your patterns here.</p>`}`);
+    // goal scorecard
+    setHTML($("#hScore"), `<div class="cal-head"><div><span class="eyebrow">Goal scorecard</span><h3>How often you hit</h3></div></div><div class="gauges">
+      ${ringGauge(pctOf(R.filter(r => r.ev.calOK).length, nR), "var(--cal)", "Calories", `${R.filter(r => r.ev.calOK).length} of ${nR}`)}
+      ${ringGauge(pctOf(R.filter(r => r.ev.proOK).length, nR), "var(--pro)", "Protein", `${R.filter(r => r.ev.proOK).length} of ${nR}`)}
+      ${HD.wOn ? ringGauge(pctOf(R.filter(r => r.wHit).length, nR), "var(--water)", "Water", `${R.filter(r => r.wHit).length} of ${nR}`) : ""}
+      ${ringGauge(hitPct, "var(--hitGreen)", "Both", `${R.filter(r => r.ev.hit).length} of ${nR}`)}</div>`);
+    // water
+    if (HD.wOn) { const wDays = R.filter(r => r.wLogged); let ws = 0, wsBest = 0, cur = 0; HD.days.forEach(d => { if (d.date >= HD.t) return; if (d.goalWater && d.water >= d.goalWater) { cur++; wsBest = Math.max(wsBest, cur); } else cur = 0; }); ws = cur;
+      setHTML($("#hWater"), `<div class="cal-head"><div><span class="eyebrow">Water</span><h3>${nR ? fmtWater(wAvg) + " a day" : "Water"}</h3></div><span class="aside">goal ${fmtWater(settings().waterGoal || 3000)}</span></div>
+        ${waterChart(HD)}
+        <div class="mini-stats"><div><span>Days at goal</span><b class="num">${R.filter(r => r.wHit).length}<small> / ${nR}</small></b></div><div><span>Water streak</span><b class="num">${ws}<small> day${ws === 1 ? "" : "s"}</small></b></div><div><span>Best streak</span><b class="num">${wsBest}</b></div><div><span>Days logged</span><b class="num">${wDays.length}</b></div></div>`); }
+    $("#hWater").classList.toggle("hidden", !HD.wOn);
+    // when you eat
+    setHTML($("#hTod"), `<div class="cal-head"><div><span class="eyebrow">Timing</span><h3>When you eat</h3></div></div>${timingHTML(HD)}`);
+    // weekday rhythm
+    setHTML($("#hHeat"), `<div class="cal-head"><div><span class="eyebrow">Week rhythm</span><h3>Hit rate by weekday</h3></div></div>${nR >= 5 ? rhythmHeat(HD) + `<p class="hint">Darker means you hit it more often on that weekday.</p>` : `<p class="hint">Appears after about a week of logging.</p>`}`);
+    // macro split
+    setHTML($("#hMacro"), `<div class="cal-head"><div><span class="eyebrow">Macro split</span><h3>Where calories come from</h3></div></div>${nutOn() ? macroHTML(HD) : `<p class="hint">Turn on Other nutrients in Settings to see this.</p>`}`);
+    // 12-week grid
+    setHTML($("#hGrid"), `<div class="cal-head"><div><span class="eyebrow">The long view</span><h3>Last 12 weeks</h3></div></div>${gridHTML()}`);
     // calendar
     const t = todayKey(); const m = S.calMonth || t.slice(0, 7);
     const [y, mo] = m.split("-").map(Number); const first = new Date(y, mo - 1, 1); const daysIn = new Date(y, mo, 0).getDate();
@@ -2659,7 +2808,7 @@ VIEWS.history = {
     let detail;
     if (S.chartPick) { const d = composeDay(S.chartPick), ev = evalDay(d); detail = ev.tracked ? `${dateShort(S.chartPick)}: ${fmt(d.cal)} cal of ${fmt(d.goalCal)}, ${fmtG(d.pro)} of ${fmtG(d.goalPro)} protein. ${ev.hit ? "Goals hit." : !ev.calOK && !ev.proOK ? "Missed both." : !ev.calOK ? "Calories missed." : "Protein short."}` : `${dateShort(S.chartPick)}: nothing logged.`; }
     else { const r = rangeStats(N); detail = r.tracked ? `Average over ${r.tracked} logged day${r.tracked === 1 ? "" : "s"}: ${fmt(r.avgCal)} cal and ${fmtG(r.avgPro)} protein. Tap a bar for that day.` : "Log a few days to see your trend."; }
-    $("#hChart").innerHTML = `<div class="cal-head"><h3>Trend</h3><div class="seg" style="width:180px">${[7, 30, 90].map(n => `<button class="${N === n ? "on" : ""}" data-act="histRange" data-n="${n}">${n}D</button>`).join("")}</div></div>
+    $("#hChart").innerHTML = `<div class="cal-head"><div><span class="eyebrow">Trend</span><h3>Calories and protein</h3></div><div class="seg hidden" style="width:180px">${[7, 30, 90].map(n => `<button class="${N === n ? "on" : ""}" data-act="histRange" data-n="${n}">${n}D</button>`).join("")}</div></div>
       <div class="chart-wrap"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg><div class="chart-goal" style="top:${(1 - 1 / maxF) * 100}%"><span>Goal</span></div></div>
       <div class="legend"><span><i style="background:var(--cal)"></i>Calories</span><span><i style="background:var(--pro)"></i>Protein</span><span><i style="background:var(--fill3)"></i>Faded means missed</span></div>
       <div class="chart-detail">${esc(detail)}</div>`;
@@ -6553,6 +6702,103 @@ header.top h1{background:linear-gradient(180deg,var(--text) 35%,color-mix(in srg
 .coach-mini{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--accent) 8%,var(--cell));font-size:13.5px}
 .coach-mini b.pro{color:var(--pro)}
 .coach-card{padding:16px 18px}
+</style>
+<style id="v74">
+.h-range{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 14px}
+.h-seg{width:300px;max-width:100%}
+.h-range-note{font-size:13px;color:var(--text2)}
+.kpis5{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))!important}
+.kpi-sub{font-size:12px;color:var(--text3);margin-top:2px}
+.kpi .v.pro{color:var(--pro)}.kpi .v.wtr{color:var(--water)}
+.hist-grid>.card{padding:18px}
+.hist-grid .cal-head{align-items:flex-start}
+.hist-grid .cal-head h3{font-size:18px;margin:0}
+.hist-grid .aside{font-size:13px;color:var(--text2)}
+/* highlights */
+.ins-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:12px}
+.ins{display:flex;gap:12px;padding:14px;border-radius:18px;background:var(--fill2);box-shadow:inset 0 0 0 1px var(--line)}
+.ins-em{width:40px;height:40px;flex:none;border-radius:13px;display:grid;place-items:center;font-size:20px;background:var(--cell)}
+.ins b{display:block;font-size:15px;margin-bottom:2px}
+.ins p{margin:0;font-size:13.5px;color:var(--text2);line-height:1.45}
+.ins.accent{background:color-mix(in srgb,var(--accent) 7%,var(--cell))}
+.ins.water{background:color-mix(in srgb,var(--water) 10%,var(--cell))}
+.ins.pro{background:color-mix(in srgb,var(--pro) 9%,var(--cell))}
+.ins.good{background:color-mix(in srgb,var(--good) 9%,var(--cell))}
+.ins.warn{background:color-mix(in srgb,var(--warn) 9%,var(--cell))}
+.ins.bad{background:color-mix(in srgb,var(--bad) 7%,var(--cell))}
+@media (prefers-reduced-motion: no-preference){ .ins{animation:rise .5s var(--glide) both} .ins:nth-child(2){animation-delay:.05s}.ins:nth-child(3){animation-delay:.1s}.ins:nth-child(4){animation-delay:.15s}.ins:nth-child(5){animation-delay:.2s}.ins:nth-child(6){animation-delay:.25s} }
+/* gauges */
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin-top:12px}
+.gauge{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center}
+.gauge svg{width:86px;height:86px;transform:rotate(-90deg)}
+.g-track{fill:none;stroke:var(--fill);stroke-width:8}
+.g-val{fill:none;stroke-width:8;stroke-linecap:round;transition:stroke-dasharray .8s var(--glide)}
+.gauge>b{position:absolute;top:28px;left:0;right:0;font-size:19px;font-weight:800}
+.gauge>b small{font-size:11px;color:var(--text2)}
+.gauge>span{font-size:13px;font-weight:700;margin-top:4px}
+.gauge>small{font-size:11.5px;color:var(--text3)}
+/* water */
+.mini-chart{width:100%;height:130px;margin-top:12px;display:block}
+.wb{fill:color-mix(in srgb,var(--water) 45%,transparent)}.wb.hit{fill:var(--water)}
+.goal-line{stroke:var(--text3);stroke-dasharray:4 4;stroke-width:1;vector-effect:non-scaling-stroke}
+.mini-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.mini-stats>div{display:flex;flex-direction:column;gap:2px;padding:10px;border-radius:14px;background:var(--fill2)}
+.mini-stats span{font-size:11.5px;font-weight:650;color:var(--text2)}
+.mini-stats b{font-size:17px}.mini-stats b small{font-size:12px;color:var(--text2)}
+@media (max-width: 480px){ .mini-stats{grid-template-columns:repeat(2,minmax(0,1fr))} }
+/* timing */
+.tod-bar{display:flex;height:22px;border-radius:999px;overflow:hidden;margin:14px 0 10px;gap:2px}
+.tod-bar>i{display:block;min-width:4px}
+.tod-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.tod-legend span{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2)}
+.tod-legend i{width:10px;height:10px;border-radius:3px;flex:none}
+.tod-legend b{margin-left:auto;color:var(--text)}
+.tod-times{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.tod-times>div{padding:10px;border-radius:14px;background:var(--fill2);display:flex;flex-direction:column;gap:2px}
+.tod-times span{font-size:11.5px;font-weight:650;color:var(--text2)}.tod-times b{font-size:15.5px}
+/* heat map */
+.heat{width:100%;border-collapse:separate;border-spacing:4px;margin-top:8px;table-layout:fixed}
+.heat th{font-size:11.5px;font-weight:700;color:var(--text2);text-align:center}
+.heat tbody th{text-align:left;width:84px;white-space:nowrap}
+.hm{height:34px;border-radius:9px;text-align:center;font-size:12px;font-weight:750;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--text) calc(40% + var(--p) * 60%),transparent);background:color-mix(in srgb,var(--accent) calc(var(--p) * 85%),var(--fill2))}
+.hm.none{color:var(--text3);background:var(--fill2)}
+@media (max-width: 480px){ .heat tbody th{width:64px;font-size:10.5px} .hm{height:30px;font-size:11px} }
+/* macro donut */
+.macro{display:flex;align-items:center;gap:18px;margin-top:10px}
+.donut-svg{width:130px;height:130px;flex:none;transform:rotate(-90deg)}
+.donut-svg text{transform:rotate(90deg);transform-origin:55px 55px}
+.donut-track{fill:none;stroke:var(--fill);stroke-width:13}
+.donut{fill:none;stroke-width:13;transition:stroke-dasharray .8s var(--glide)}
+.dn-big{font-family:var(--display);font-weight:800;font-size:17px;fill:var(--text)}
+.dn-sm{font-size:8.5px;fill:var(--text2);font-weight:600}
+.macro-leg{flex:1;display:flex;flex-direction:column;gap:8px}
+.macro-leg>div{display:grid;grid-template-columns:12px 1fr auto auto;align-items:center;gap:8px;font-size:14px}
+.macro-leg i{width:12px;height:12px;border-radius:4px}
+.macro-leg b{font-size:15px}.macro-leg small{color:var(--text2);min-width:44px;text-align:right}
+/* 12-week grid */
+.grid12{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;margin-top:12px}
+.gcol{display:grid;grid-template-rows:repeat(7,1fr);gap:5px}
+.gd{display:block;aspect-ratio:1;border-radius:5px;background:var(--fill2);position:relative}
+.gd.logged{background:color-mix(in srgb,var(--text) 14%,var(--fill2))}
+.gd.cal{background:color-mix(in srgb,var(--cal) 55%,var(--fill2))}
+.gd.pro{background:color-mix(in srgb,var(--pro) 60%,var(--fill2))}
+.gd.both{background:var(--hitGreen)}
+.gd.future{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.gd.today{box-shadow:0 0 0 2px var(--cal)}
+.gd.w::after{content:"";position:absolute;right:2px;bottom:2px;width:4px;height:4px;border-radius:50%;background:var(--water);box-shadow:0 0 0 1px var(--cell)}
+.g-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12px;color:var(--text2)}
+.g-legend span{display:flex;align-items:center;gap:6px}.g-legend .gd{width:12px;height:12px;aspect-ratio:auto;border-radius:3px}
+.g-legend .gd.none.w{background:var(--fill2)}
+.grid-wrap{display:flex;gap:6px;margin-top:12px;max-width:520px}
+.g-days{display:grid;grid-template-rows:repeat(7,1fr);gap:5px;font-size:10.5px;font-weight:700;color:var(--text3);padding-top:0}
+.g-days span{display:flex;align-items:center;height:100%}
+.grid-wrap .grid12{flex:1;margin-top:0}
+@media (min-width: 900px){ .grid-wrap{max-width:440px} }
+@media (max-width: 899px){ .kpis5>.kpi:last-child:nth-child(odd){grid-column:1 / -1} }
+.macro{flex-wrap:wrap}
+.macro-leg{min-width:170px}
+.macro-leg>div{grid-template-columns:12px minmax(0,1fr) auto auto}
+.macro-leg small{min-width:0}
 </style>
 </body>
 </html>
