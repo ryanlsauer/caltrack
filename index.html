@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-W1TUZoPXSoY34IyBqcj3PqsbLS/D5SknrEEySOaZmfc=' 'sha256-GBjfOFItQLYeMLhznGqkpaFt9aDw55Qae7cA7QRfd+0=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zl1R8d1T0bIob5fb+EFvn2cvmUs9bop2mrPR5zGrk3Y=' 'sha256-mbb5Vs94+fIUWPOw8bIl0oXUmwR+pRNY6c2hZH0vjpk=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "7.4";
+const APP_VERSION = "7.5";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -2510,7 +2510,7 @@ function historyNutHTML(N) {
   const t = todayKey(), days = [];
   for (let i = 0; i < N; i++) { const d = composeDay(addDays(t, -i)); if (d.n) days.push(dayNuts(d.entries)); }
   if (!days.length) return `<div class="cal-head"><h3>Nutrients</h3></div><p class="hint">Daily averages appear once you log food.</p>`;
-  return `<div class="cal-head"><h3>Nutrients</h3><span class="aside" style="color:var(--text2);font-size:14px">Daily average, last ${N} days</span></div>
+  return `<div class="cal-head"><h3>Nutrients</h3><span class="aside" style="color:var(--text2);font-size:14px">Daily average, ${histLabel(N)}</span></div>
     <div class="nd-list compact">${NUTS.map(n => {
       const ds = days.filter(x => x[n.k].known), avg = ds.length ? ds.reduce((a, x) => a + x[n.k].v, 0) / ds.length : 0, g = nutGoal(n.k), st = ds.length ? nutStatus(n.k, avg) : "";
       return `<div class="nd ${st}"><div class="nd-top"><b>${n.label}</b><span class="num">${ds.length ? fmtNut(n.k, avg) : "–"} <small>/ ${fmtNut(n.k, g)}</small></span></div><i class="nd-bar"><i style="width:${ds.length ? Math.min(100, avg / g * 100) : 0}%"></i></i><div class="nd-sub"><span class="muted">${ds.length ? (ds.length === days.length ? `All ${days.length} logged day${days.length === 1 ? "" : "s"}` : `${ds.length} of ${days.length} logged days`) : "No data yet"}</span></div></div>`;
@@ -2569,6 +2569,23 @@ function coachHTML(where) {
     ${where === "settings" ? `<p class="hint">Applies from today${trainSettings().on ? ", and shifts your training and rest-day goals by the same amount" : ""}. This is a guide, not medical advice.</p>` : ""}</div>`;
 }
 /* ---------- History analytics ---------- */
+/* The History range in days. "all" means from your first logged day. */
+function histN() {
+  if (S.histRange !== "all") return num(S.histRange) || 30;
+  const t = todayKey(), first = knownDayKeys().find(k => { const d = composeDay(k); return d.n || d.water; });
+  if (!first || first > t) return 30;
+  return clamp(Math.round((parseKey(t) - parseKey(first)) / DAY_MS) + 1, 7, 3650);
+}
+const histLabel = (N, cap) => S.histRange === "all" ? (cap ? "All time" : "all time") : `${cap ? "Last" : "last"} ${N} days`;
+/* Long ranges are easier to read as weeks: average each 7-day block, newest week last */
+function weekBlocks(N) {
+  const t = todayKey(), weeks = Math.ceil(N / 7), out = [];
+  for (let w = weeks - 1; w >= 0; w--) {
+    const days = Array.from({ length: 7 }, (_, i) => addDays(t, -(w * 7 + 6 - i))).filter(k => k <= t).map(composeDay);
+    out.push({ start: days[0] ? days[0].date : t, days });
+  }
+  return out;
+}
 function histData(N) {
   const t = todayKey(), days = [];
   for (let i = N - 1; i >= 0; i--) days.push(composeDay(addDays(t, -i)));
@@ -2634,9 +2651,11 @@ function ringGauge(pct, color, label, sub) {
   return `<div class="gauge"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="${r}" class="g-track"/><circle cx="38" cy="38" r="${r}" class="g-val" style="stroke:${color};stroke-dasharray:${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg><b class="num">${pct == null ? "–" : pct + "<small>%</small>"}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
 }
 function waterChart(H) {
-  const ds = H.days, n = ds.length, W = 320, Ht = 120, g = num(settings().waterGoal) || 3000, max = Math.max(g * 1.4, ...ds.map(d => d.water));
+  const g = num(settings().waterGoal) || 3000;
+  const ds = H.N > 120 ? weekBlocks(H.N).map(b => { const lg = b.days.filter(d => d.water > 0); return { date: b.start, water: lg.length ? lg.reduce((s, d) => s + d.water, 0) / lg.length : 0, week: true }; }) : H.days;
+  const n = ds.length, W = 320, Ht = 120, max = Math.max(g * 1.4, ...ds.map(d => d.water));
   const bw = W / n, y = v => Ht - v / max * Ht;
-  const bars = ds.map((d, i) => { const h = Math.max(d.water ? 2 : 0, d.water / max * Ht), hit = d.water >= g; return `<rect x="${(i * bw + bw * 0.18).toFixed(1)}" y="${(Ht - h).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, bw * 0.3).toFixed(1)}" class="${hit ? "wb hit" : "wb"}"><title>${dateShort(d.date)}: ${fmtWater(d.water)}</title></rect>`; }).join("");
+  const bars = ds.map((d, i) => { const h = Math.max(d.water ? 2 : 0, d.water / max * Ht), hit = d.water >= g; return `<rect x="${(i * bw + bw * 0.18).toFixed(1)}" y="${(Ht - h).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, bw * 0.3).toFixed(1)}" class="${hit ? "wb hit" : "wb"}"><title>${d.week ? "Week of " : ""}${dateShort(d.date)}: ${fmtWater(d.water)}${d.week ? " a day" : ""}</title></rect>`; }).join("");
   return `<svg class="mini-chart" viewBox="0 0 ${W} ${Ht + 2}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}" class="goal-line"/>${bars}</svg>`;
 }
 function rhythmHeat(H) {
@@ -2747,8 +2766,8 @@ VIEWS.history = {
       <section id="hList"></section>
     </div>`,
   update() {
-    const st = streakInfo(), HN = S.histRange, HD = histData(HN), R = HD.rows, nR = R.length;
-    setHTML($("#hRange"), `<div class="seg h-seg">${[7, 30, 90].map(n => `<button class="${HN === n ? "on" : ""}" data-act="histRange" data-n="${n}">${n === 7 ? "7 days" : n === 30 ? "30 days" : "90 days"}</button>`).join("")}</div><span class="h-range-note">${nR ? `${nR} finished day${nR === 1 ? "" : "s"} logged` : "No finished days logged yet"}</span>`);
+    const st = streakInfo(), HN = histN(), HD = histData(HN), R = HD.rows, nR = R.length;
+    setHTML($("#hRange"), `<div class="seg h-seg">${[7, 30, 90, "all"].map(n => `<button class="${S.histRange === n ? "on" : ""}" data-act="histRange" data-n="${n}">${n === "all" ? "All time" : n + " days"}</button>`).join("")}</div><span class="h-range-note">${nR ? `${nR} finished day${nR === 1 ? "" : "s"} logged` : "No finished days logged yet"}</span>`);
     const avg = (fn) => nR ? R.reduce((s, r) => s + fn(r), 0) / nR : null;
     const hitPct = pctOf(R.filter(r => r.ev.hit).length, nR), wAvg = avg(r => r.d.water);
     $("#hKpis").innerHTML = `
@@ -2759,7 +2778,7 @@ VIEWS.history = {
       ${HD.wOn ? `<div class="card kpi"><div class="k">Avg water</div><div class="v num wtr">${nR ? fmtWater(wAvg) : "–"}</div><div class="kpi-sub">${nR ? `${R.filter(r => r.wHit).length} of ${nR} days hit` : "&nbsp;"}</div></div>` : ""}`;
     // highlights
     const ins = histInsights(HD);
-    setHTML($("#hIns"), `<div class="cal-head"><div><span class="eyebrow">Highlights · last ${HN} days</span><h3>What stands out</h3></div></div>${ins.length ? `<div class="ins-grid">${ins.map(x => `<div class="ins ${x.tone}"><span class="ins-em">${x.em}</span><div><b>${esc(x.title)}</b><p>${esc(x.text)}</p></div></div>`).join("")}</div>` : `<p class="hint">Highlights appear after about a week of logging. Keep going and CalTrack will point out your patterns here.</p>`}`);
+    setHTML($("#hIns"), `<div class="cal-head"><div><span class="eyebrow">Highlights · ${histLabel(HN)}</span><h3>What stands out</h3></div></div>${ins.length ? `<div class="ins-grid">${ins.map(x => `<div class="ins ${x.tone}"><span class="ins-em">${x.em}</span><div><b>${esc(x.title)}</b><p>${esc(x.text)}</p></div></div>`).join("")}</div>` : `<p class="hint">Highlights appear after about a week of logging. Keep going and CalTrack will point out your patterns here.</p>`}`);
     // goal scorecard
     setHTML($("#hScore"), `<div class="cal-head"><div><span class="eyebrow">Goal scorecard</span><h3>How often you hit</h3></div></div><div class="gauges">
       ${ringGauge(pctOf(R.filter(r => r.ev.calOK).length, nR), "var(--cal)", "Calories", `${R.filter(r => r.ev.calOK).length} of ${nR}`)}
@@ -2793,22 +2812,33 @@ VIEWS.history = {
       <div class="cal-dow">${"SMTWTFS".split("").map(c => `<span>${c}</span>`).join("")}</div><div class="cal-days">${cells}</div>
       <p class="hint" style="margin:10px 2px 0">Green days with a check hit both goals. Tap any day to view or edit it.</p>`;
     // chart
-    const N = S.histRange, W = N * 10, H = 100, maxF = 1.5;
-    let bars = "";
-    const keys = Array.from({ length: N }, (_, i) => addDays(t, i - (N - 1)));
-    keys.forEach((k, i) => {
-      const d = composeDay(k), ev = evalDay(d), x = i * 10;
-      if (S.chartPick === k) bars += `<rect class="bar-sel" x="${x}" y="0" width="10" height="${H}"/>`;
-      if (ev.tracked) {
-        const ch = clamp(d.cal / (d.goalCal || 1), 0, maxF) / maxF * H, ph = clamp(d.pro / (d.goalPro || 1), 0, maxF) / maxF * H;
-        bars += `<rect class="bc${ev.calOK ? "" : " miss"}" x="${x + 1.2}" y="${H - ch}" width="3.6" height="${ch}"/><rect class="bp${ev.proOK ? "" : " miss"}" x="${x + 5.2}" y="${H - ph}" width="3.6" height="${ph}"/>`;
-      }
-      bars += `<rect x="${x}" y="0" width="10" height="${H}" fill="transparent" data-act="chartDay" data-k="${k}"/>`;
-    });
+    const N = histN(), weekly = N > 120, H = 100, maxF = 1.5;
+    let bars = "", W;
+    if (!weekly) {
+      W = N * 10;
+      const keys = Array.from({ length: N }, (_, i) => addDays(t, i - (N - 1)));
+      keys.forEach((k, i) => {
+        const d = composeDay(k), ev = evalDay(d), x = i * 10;
+        if (S.chartPick === k) bars += `<rect class="bar-sel" x="${x}" y="0" width="10" height="${H}"/>`;
+        if (ev.tracked) {
+          const ch = clamp(d.cal / (d.goalCal || 1), 0, maxF) / maxF * H, ph = clamp(d.pro / (d.goalPro || 1), 0, maxF) / maxF * H;
+          bars += `<rect class="bc${ev.calOK ? "" : " miss"}" x="${x + 1.2}" y="${H - ch}" width="3.6" height="${ch}"/><rect class="bp${ev.proOK ? "" : " miss"}" x="${x + 5.2}" y="${H - ph}" width="3.6" height="${ph}"/>`;
+        }
+        bars += `<rect x="${x}" y="0" width="10" height="${H}" fill="transparent" data-act="chartDay" data-k="${k}"/>`;
+      });
+    } else {
+      const wk = weekBlocks(N); W = wk.length * 10;
+      wk.forEach((b, i) => {
+        const ld = b.days.filter(d => d.n && d.date < t), x = i * 10; if (!ld.length) return;
+        const avg = k => ld.reduce((s, d) => s + num(d[k]), 0) / ld.length, cf = avg("cal") / (avg("goalCal") || 1), pf = avg("pro") / (avg("goalPro") || 1);
+        const hits = ld.filter(d => evalDay(d).hit).length, ch = clamp(cf, 0, maxF) / maxF * H, ph = clamp(pf, 0, maxF) / maxF * H;
+        bars += `<rect class="bc${ld.filter(d => evalDay(d).calOK).length / ld.length >= 0.5 ? "" : " miss"}" x="${x + 1.2}" y="${H - ch}" width="3.6" height="${ch}"><title>Week of ${dateShort(b.start)}: ${fmt(avg("cal"))} cal, ${fmtG(avg("pro"))} protein, ${hits} of ${ld.length} days hit</title></rect><rect class="bp${ld.filter(d => evalDay(d).proOK).length / ld.length >= 0.5 ? "" : " miss"}" x="${x + 5.2}" y="${H - ph}" width="3.6" height="${ph}"/>`;
+      });
+    }
     let detail;
     if (S.chartPick) { const d = composeDay(S.chartPick), ev = evalDay(d); detail = ev.tracked ? `${dateShort(S.chartPick)}: ${fmt(d.cal)} cal of ${fmt(d.goalCal)}, ${fmtG(d.pro)} of ${fmtG(d.goalPro)} protein. ${ev.hit ? "Goals hit." : !ev.calOK && !ev.proOK ? "Missed both." : !ev.calOK ? "Calories missed." : "Protein short."}` : `${dateShort(S.chartPick)}: nothing logged.`; }
-    else { const r = rangeStats(N); detail = r.tracked ? `Average over ${r.tracked} logged day${r.tracked === 1 ? "" : "s"}: ${fmt(r.avgCal)} cal and ${fmtG(r.avgPro)} protein. Tap a bar for that day.` : "Log a few days to see your trend."; }
-    $("#hChart").innerHTML = `<div class="cal-head"><div><span class="eyebrow">Trend</span><h3>Calories and protein</h3></div><div class="seg hidden" style="width:180px">${[7, 30, 90].map(n => `<button class="${N === n ? "on" : ""}" data-act="histRange" data-n="${n}">${n}D</button>`).join("")}</div></div>
+    else { const r = rangeStats(N); detail = r.tracked ? `Average over ${r.tracked} logged day${r.tracked === 1 ? "" : "s"}: ${fmt(r.avgCal)} cal and ${fmtG(r.avgPro)} protein. ${weekly ? "Each pair of bars is one week’s average; faded means you hit it on fewer than half of that week’s days." : "Tap a bar for that day."}` : "Log a few days to see your trend."; }
+    $("#hChart").innerHTML = `<div class="cal-head"><div><span class="eyebrow">Trend · ${weekly ? "by week" : "by day"}</span><h3>Calories and protein</h3></div><div class="seg hidden" style="width:180px">${[7, 30, 90].map(n => `<button class="${N === n ? "on" : ""}" data-act="histRange" data-n="${n}">${n}D</button>`).join("")}</div></div>
       <div class="chart-wrap"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg><div class="chart-goal" style="top:${(1 - 1 / maxF) * 100}%"><span>Goal</span></div></div>
       <div class="legend"><span><i style="background:var(--cal)"></i>Calories</span><span><i style="background:var(--pro)"></i>Protein</span><span><i style="background:var(--fill3)"></i>Faded means missed</span></div>
       <div class="chart-detail">${esc(detail)}</div>`;
@@ -2827,8 +2857,8 @@ VIEWS.history = {
     setHTML($("#hNut"), nutOn() ? historyNutHTML(N) : "");
     setHTML($("#hWeek"), weekSummaryHTML(S.sumWeek || addDays(weekStartOf(todayKey()), -7)));
     $("#hNut").classList.toggle("hidden", !nutOn());
-    $("#hTop").innerHTML = `<div class="section-title" style="margin-top:0"><h3>Top protein sources</h3><span class="aside">Last ${N} days</span></div>
-      <div class="group top-foods">${top.length ? top.map(a => `<div class="row"><span class="em" style="width:34px;height:34px;font-size:18px">${esc(a.emoji || "🍽️")}</span><span class="lbl">${esc(a.name)}<br><small style="color:var(--text2)">${a.n} time${a.n === 1 ? "" : "s"} · ${proTotal ? Math.round(a.pro / proTotal * 100) : 0}% of your protein</small></span><b style="color:var(--pro)">${fmtG(a.pro)}</b></div>`).join("") : `<div class="row" style="color:var(--text2)">Nothing logged in the last ${N} days yet.</div>`}</div>`;
+    $("#hTop").innerHTML = `<div class="section-title" style="margin-top:0"><h3>Top protein sources</h3><span class="aside">${histLabel(N, true)}</span></div>
+      <div class="group top-foods">${top.length ? top.map(a => `<div class="row"><span class="em" style="width:34px;height:34px;font-size:18px">${esc(a.emoji || "🍽️")}</span><span class="lbl">${esc(a.name)}<br><small style="color:var(--text2)">${a.n} time${a.n === 1 ? "" : "s"} · ${proTotal ? Math.round(a.pro / proTotal * 100) : 0}% of your protein</small></span><b style="color:var(--pro)">${fmtG(a.pro)}</b></div>`).join("") : `<div class="row" style="color:var(--text2)">Nothing logged ${S.histRange === "all" ? "yet" : `in the last ${N} days yet`}.</div>`}</div>`;
     // recent days
     const allRecent = knownDayKeys().filter(x => x <= t).reverse(), shown = S.histDays || 7, recent = [];
     for (const k of allRecent) { const d = composeDay(k); if (d.n || d.water) recent.push(d); if (recent.length > shown) break; }
@@ -4542,7 +4572,7 @@ const ACT = {
   libFilter: el => { S.lib.filter = el.dataset.v; render(); },
   libClear: () => { S.lib = { ...S.lib, q: "", filter: "all", place: "" }; const s = $("#lSearch"); if (s) s.value = ""; render(); },
   libSortBy: el => { const k = el.dataset.k; if (!k) return; if (S.lib.sort === k) S.lib.dir = -(S.lib.dir || 1); else { S.lib.sort = k; S.lib.dir = 1; } render(); },
-  histRange: el => { S.histRange = num(el.dataset.n); S.chartPick = null; render(); },
+  histRange: el => { S.histRange = el.dataset.n === "all" ? "all" : num(el.dataset.n); S.chartPick = null; render(); },
   chartDay: el => { S.chartPick = S.chartPick === el.dataset.k ? null : el.dataset.k; render(); },
   calNav: el => { const m = (S.calMonth || todayKey().slice(0, 7)) + "-01"; const d = parseKey(m); d.setMonth(d.getMonth() + num(el.dataset.d)); const nk = dkey(d).slice(0, 7); if (nk > todayKey().slice(0, 7)) return; S.calMonth = nk; render(); },
   setMode: el => { setGoals({ calMode: el.dataset.v }); mountedSettingsRefresh(); },
@@ -6705,7 +6735,7 @@ header.top h1{background:linear-gradient(180deg,var(--text) 35%,color-mix(in srg
 </style>
 <style id="v74">
 .h-range{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 14px}
-.h-seg{width:300px;max-width:100%}
+.h-seg{width:380px;max-width:100%}
 .h-range-note{font-size:13px;color:var(--text2)}
 .kpis5{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))!important}
 .kpi-sub{font-size:12px;color:var(--text3);margin-top:2px}
