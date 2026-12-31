@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-fJyZoe1WCP0TJFIBRgic4zVbg2/YC8XTCuoPJzj0vb0=' 'sha256-drE9JBggfhUT/jqcEkGVurvzpZ7CWGO3PFhFTTHyt7c=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/AZD5K8MObybgKzqEaxoqYWqGU2mxalGIu/ysYFwPDY=' 'sha256-Tt+MmrTV5uICecNVfHDW02eD34uzAsEeASIVF1wfzbQ=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "8.0";
+const APP_VERSION = "8.1";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1910,13 +1910,15 @@ function plansFor(d, defer) {
   const hi = proOnly ? (mode === "atleast" ? Infinity : Math.max(80, R + d.goalCal * 0.03)) : mode === "under" ? R : mode === "near" ? R + d.goalCal * num(d.tol) / 100 * 0.6 : R + Math.max(40, R * 0.03);
   const tgt = proOnly ? Math.max(60, P * 5) : (lo + hi) / 2;
   const hours = usualHours(), sodNow = d.entries ? dayNuts(d.entries).sod.v + (d.plan ? dayNuts(d.plan).sod.v : 0) : 0, sodLim = nutGoal("sod");
+  const LIMS = NUTS.filter(n => n.kind === "max").map(n => n.k), baseN = {};
+  { const a = d.entries ? dayNuts(d.entries) : null, b = d.plan && d.plan.length ? dayNuts(d.plan) : null; NK.forEach(k => { baseN[k] = (a ? a[k].v : 0) + (b ? b[k].v : 0); }); }
   let seed = (seen.round || 0) * 7919 + 13; const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
   const cands = foods.map(f => {
     const fr = freshness(f), u = hours[f.id], b = batchOf(f);
     let pref = { active: 1.5, lately: 0.9, new: 0.4, dormant: -0.4 }[fr] + Math.log1p(num(f.uses)) * 0.5 + (f.fav ? 0.6 : 0) + (b && num(b.left) >= 1 ? 2.5 : 0);
     if (u && u.hrs.length >= 2) pref += u.hrs.filter(h => Math.abs(h - hourNow) <= 3).length / u.hrs.length * 1.2;
     pref += (rnd() - 0.5) * 1.6 * Math.min(1, (seen.round || 0) * 0.5);   // later rounds explore more widely
-    return { f, pref, fr, m: unitModel(f), cal: num(f.cal), pro: num(f.pro), sod: hasNut(f, "sod") ? num(f.sod) : 0, usual: defaultQty(f) };
+    return { f, pref, fr, m: unitModel(f), cal: num(f.cal), pro: num(f.pro), sod: hasNut(f, "sod") ? num(f.sod) : 0, nut: Object.fromEntries(NK.map(k => [k, hasNut(f, k) ? num(f[k]) : 0])), usual: defaultQty(f) };
   }).sort((a, b) => b.pref - a.pref);
   const pool = cands.slice(0, 36);
   const snap = (c, servings) => { const q = servings / c.m.per, st = c.m.step; return [Math.floor(q / st) * st, Math.ceil(q / st) * st].filter(v => v > 0 && v <= c.m.max); };
@@ -1925,9 +1927,12 @@ function plansFor(d, defer) {
     items.forEach(x => { const s = x.q * x.c.m.per; cal += s * x.c.cal; pro += s * x.c.pro; sd += s * x.c.sod; pref += x.c.pref; const us = x.c.usual; if (us.unit === x.c.m.unit && us.qty > 0) real += Math.min(1, Math.abs(x.q - us.qty) / us.qty); });
     const calMiss = cal < lo ? lo - cal : cal > hi ? cal - hi : 0, proMiss = Math.max(0, P - pro);
     const fits = calMiss <= 0.5 && proMiss <= 0.5;
+    // limits: any overage this idea causes (beyond what's already over) is heavily penalized
+    let limitPen = 0, limitsOk = true;
+    LIMS.forEach(k => { let add = 0; items.forEach(x => { add += x.q * x.c.m.per * x.c.nut[k]; }); const lim = nutGoal(k), before = baseN[k], after = before + add, extra = Math.max(0, after - lim) - Math.max(0, before - lim); if (extra > (before > lim ? lim * 0.05 : 0.5)) { limitsOk = false; limitPen += extra / lim * 900; } else if (after > lim * 0.9) limitPen += (after - lim * 0.9) / lim * 120; });
     let s = calMiss * 1.2 + proMiss * 14 + items.length * 18 - pref * 6 + real * 10 + (proOnly ? cal * 0.25 : Math.abs(cal - tgt) * 0.05);
-    if (sodNow + sd > sodLim) s += (sodNow + sd - Math.max(sodLim, sodNow)) / 100 * 5;
-    return { items, cal, pro, sd, fits, s };
+    s += limitPen;
+    return { items, cal, pro, sd, fits, limitsOk, s };
   };
   const out = [];
   // singles
@@ -1947,16 +1952,16 @@ function plansFor(d, defer) {
       }
     }
   }
-  out.sort((x, y) => (y.fits - x.fits) || (x.s - y.s));
+  out.sort((x, y) => ((y.fits && y.limitsOk) - (x.fits && x.limitsOk)) || (y.limitsOk - x.limitsOk) || (y.fits - x.fits) || (x.s - y.s));
   const plans = [], sigs = new Set(), shown = new Set(seen.sigs || []);
   for (const r of out) {
     const sig = r.items.map(x => x.c.f.id + ":" + x.q).sort().join(","), setSig = r.items.map(x => x.c.f.id).sort().join(",");
     if (sigs.has(setSig)) continue; sigs.add(setSig);
     const why = r.items.some(x => batchOf(x.c.f) && num(x.c.f.batch.left) >= 1) ? "Uses leftovers from your fridge" : r.items.every(x => x.c.fr === "active") ? "Foods you’ve had recently" : r.items.some(x => x.c.fr === "dormant") ? "Brings back something you haven’t had in a while" : "";
-    plans.push({ items: r.items.map(x => { const n = nutrFor(x.c.f, x.q, x.c.m.unit); return { f: x.c.f, qty: x.q, unit: x.c.m.unit, cal: n.cal, pro: n.pro, sod: n.sod }; }), cal: r.cal, pro: r.pro, sod: r.sd, why, fits: r.fits, seen: shown.has(sig), s: r.s });
+    plans.push({ items: r.items.map(x => { const n = nutrFor(x.c.f, x.q, x.c.m.unit); return { f: x.c.f, qty: x.q, unit: x.c.m.unit, cal: n.cal, pro: n.pro, sod: n.sod }; }), cal: r.cal, pro: r.pro, sod: r.sd, why, fits: r.fits, limitsOk: r.limitsOk, seen: shown.has(sig), s: r.s });
     if (plans.length >= 80) break;
   }
-  plans.sort((x, y) => (x.seen - y.seen) || (y.fits - x.fits) || (x.s - y.s));
+  plans.sort((x, y) => (x.seen - y.seen) || ((y.fits && y.limitsOk) - (x.fits && x.limitsOk)) || (y.limitsOk - x.limitsOk) || (y.fits - x.fits) || (x.s - y.s));
   planMemo = { key, plans };
   return plans;
 }
@@ -2106,7 +2111,7 @@ function planHTML(d) {
       const p = ideas[S.planIdx % ideas.length], ic = p.items.reduce((a, x) => a + x.cal, 0), ip = p.items.reduce((a, x) => a + x.pro, 0);
       body += `<div class="idea"><div class="idea-h"><span>${plan.length ? "To close the gap" : "An idea to close your lanes"}</span><button class="link" data-act="planNext">Another idea</button></div>
         <div class="idea-list">${p.items.map(x => `<div class="idea-row"><span class="em">${esc(x.f.emoji || "🍽️")}</span><span class="ir-name">${esc(x.f.name)}<small>${esc(qtyText(x.f, x.qty, x.unit))}</small></span><span class="ir-num num">${fmt(x.cal)}<small>${fmtG(x.pro)}</small></span></div>`).join("")}</div>
-        <div class="idea-land num">${p.fits ? `<em class="il-ok">${IC.check}Closes both lanes</em>` : ""}Lands you at <b>${fmt(tc + ic)} cal</b> and <b class="pro">${fmtG(tp + ip)}</b> protein${(() => { if (!nutOn()) return ""; const sd = dayNuts(d.entries).sod.v + (plan.length ? dayNuts(plan).sod.v : 0) + num(p.sod), lim = nutGoal("sod"); return sd > lim ? `<em class="il-warn">Sodium would reach ${fmtNut("sod", sd)}, over your ${fmtNut("sod", lim)} limit</em>` : ""; })()}${p.why ? `<span>${esc(p.why)}</span>` : ""}</div>
+        <div class="idea-land num">${p.fits || (p.limitsOk && nutOn()) ? `<em class="il-ok">${IC.check}${[p.fits ? "Closes both lanes" : "", p.limitsOk && nutOn() ? (NUTS.some(n => n.kind === "max" && dayNuts(d.entries)[n.k].v > nutGoal(n.k)) ? "keeps " + NUTS.filter(n => n.kind === "max" && dayNuts(d.entries)[n.k].v > nutGoal(n.k)).map(n => n.word).join(" and ") + " low" : "stays within your limits") : ""].filter(Boolean).join(" and ").replace(/^s/, "S")}</em>` : ""}Lands you at <b>${fmt(tc + ic)} cal</b> and <b class="pro">${fmtG(tp + ip)}</b> protein${(() => { if (!nutOn()) return ""; const sd = dayNuts(d.entries).sod.v + (plan.length ? dayNuts(plan).sod.v : 0) + num(p.sod), lim = nutGoal("sod"); return sd > lim ? `<em class="il-warn">Sodium would reach ${fmtNut("sod", sd)}, over your ${fmtNut("sod", lim)} limit</em>` : ""; })()}${p.why ? `<span>${esc(p.why)}</span>` : ""}</div>
         <button class="btn small block idea-add" data-act="planIdeaAdd">Add to plan <span class="num muted">+${fmt(ic)} cal · ${fmtG(ip)}</span></button></div>`;
     }
   }
@@ -2727,6 +2732,108 @@ function weekBlocks(N) {
   }
   return out;
 }
+/* ---------- Explore: any metric, any range ---------- */
+const EX_METRICS = () => [
+  { id: "cal", label: "Calories", color: "var(--cal)", unit: "cal", get: d => d.n ? d.cal : null, goal: d => d.goalCal, fmt: v => fmt(v) + " cal" },
+  { id: "pro", label: "Protein", color: "var(--pro)", unit: "g", get: d => d.n ? d.pro : null, goal: d => d.goalPro, fmt: v => fmtG(v) },
+  ...(waterOn() ? [{ id: "water", label: "Water", color: "var(--water)", unit: "mL", get: d => d.water || (d.n ? 0 : null), goal: d => d.goalWater || num(settings().waterGoal) || 3000, fmt: v => fmtWater(v) }] : []),
+  { id: "weight", label: "Weight", color: "var(--accent)", unit: settings().wUnit || "lb", get: d => { const w = weightsMap()[d.date]; return w != null ? num(w) : null; }, goal: () => null, fmt: v => `${r1(v)} ${settings().wUnit || "lb"}`, line: true },
+  ...(nutOn() ? NUTS.map(n => ({ id: n.k, label: n.label, color: n.kind === "max" ? "var(--warn)" : "var(--accent)", unit: n.unit, get: d => { if (!d.n) return null; const x = dayNuts(d.entries)[n.k]; return x.known ? x.v : null; }, goal: () => nutGoal(n.k), fmt: v => fmtNut(n.k, v), max: n.kind === "max" })) : [])
+];
+function exploreHTML(N) {
+  const ms = EX_METRICS(), m = ms.find(x => x.id === S.exMetric) || ms[0], t = todayKey(), weekly = N > 120;
+  let pts;
+  if (!weekly) pts = Array.from({ length: N }, (_, i) => { const k = addDays(t, i - (N - 1)), dd = composeDay(k); return { k, v: m.get(dd), g: m.goal(dd), label: dateShort(k) }; });
+  else pts = weekBlocks(N).map(b => { const vs = b.days.map(m.get).filter(v => v != null); return { k: b.start, v: vs.length ? vs.reduce((a, x) => a + x, 0) / vs.length : null, g: b.days.length ? m.goal(b.days[0]) : null, label: "Week of " + dateShort(b.start) }; });
+  const vals = pts.map(p => p.v).filter(v => v != null);
+  const chips = `<div class="ex-chips">${ms.map(x => `<button class="${x.id === m.id ? "on" : ""}" data-act="exMetric" data-v="${x.id}" style="--c:${x.color}">${x.label}</button>`).join("")}</div>`;
+  if (!vals.length) return `<div class="cal-head"><div><span class="eyebrow">Explore · ${histLabel(N)}</span><h3>${m.label}</h3></div></div>${chips}<p class="hint">No ${m.label.toLowerCase()} data in this range yet.</p>`;
+  const g = pts.find(p => p.g)?.g || null, lo = m.line ? Math.min(...vals) * 0.985 : 0, hiV = Math.max(...vals, g ? g * 1.15 : 0) * (m.line ? 1.015 : 1.08), W = Math.max(320, pts.length * 12), H = 150;
+  const y = v => H - (v - lo) / Math.max(1e-6, hiV - lo) * H, bw = W / pts.length;
+  // 7-point rolling average
+  const avg = pts.map((p, i) => { const win = pts.slice(Math.max(0, i - 6), i + 1).map(x => x.v).filter(v => v != null); return win.length ? win.reduce((a, x) => a + x, 0) / win.length : null; });
+  const avgPath = avg.map((v, i) => v == null ? null : `${(i * bw + bw / 2).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean).join(" ");
+  const pick = S.exPick && pts.find(p => p.k === S.exPick);
+  const bars = m.line ? pts.map((p, i) => p.v == null ? "" : `<circle cx="${(i * bw + bw / 2).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${pick && pick.k === p.k ? 4.5 : 2.6}" class="ex-dot${pick && pick.k === p.k ? " on" : ""}" style="fill:${m.color}"/>`).join("")
+    : pts.map((p, i) => { if (p.v == null) return ""; const h = Math.max(1.5, H - y(p.v)), over = m.max && p.g && p.v > p.g, good = !m.max && p.g && p.v >= p.g; return `<rect x="${(i * bw + bw * 0.16).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${(bw * 0.68).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, bw * 0.25).toFixed(1)}" class="ex-bar${pick && pick.k === p.k ? " on" : ""}${over ? " over" : ""}${good ? " good" : ""}" style="--c:${m.color}"/>`; }).join("");
+  const hits = pts.map((p, i) => `<rect x="${(i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}" fill="transparent" data-act="exPick" data-k="${p.k}"><title>${esc(p.label)}${p.v != null ? ": " + m.fmt(p.v) : ""}</title></rect>`).join("");
+  const mean = vals.reduce((a, x) => a + x, 0) / vals.length, best = m.max ? Math.min(...vals) : Math.max(...vals), bestPt = pts.find(p => p.v === best);
+  const pIdx = pick ? pts.indexOf(pick) : -1;
+  const detail = pick ? `<b>${esc(pick.label)}</b>: ${pick.v != null ? m.fmt(pick.v) : "nothing logged"}${pick.g && pick.v != null ? ` · ${m.max ? "limit" : "goal"} ${m.fmt(pick.g)}` : ""}${pIdx >= 0 && avg[pIdx] != null ? ` · 7-${weekly ? "week" : "day"} average ${m.fmt(avg[pIdx])}` : ""}` : `Tap any ${weekly ? "week" : "day"} for details.`;
+  return `<div class="cal-head"><div><span class="eyebrow">Explore · ${histLabel(N)}${weekly ? " · by week" : ""}</span><h3>${m.label}</h3></div></div>${chips}
+    <div class="ex-stats"><div><span>Average</span><b class="num">${m.fmt(mean)}</b></div><div><span>${m.max ? "Lowest" : m.line ? "Highest" : "Best"}</span><b class="num">${m.fmt(best)}</b>${bestPt ? `<small>${esc(bestPt.label)}</small>` : ""}</div>${g ? `<div><span>${m.max ? "Days under limit" : "Days at goal"}</span><b class="num">${pts.filter(p => p.v != null && (m.max ? p.v <= p.g : p.v >= p.g)).length}<small> / ${vals.length}</small></b></div>` : `<div><span>Change</span><b class="num">${vals.length > 1 ? (vals[vals.length - 1] - vals[0] > 0 ? "+" : "") + r1(vals[vals.length - 1] - vals[0]) + " " + m.unit : "–"}</b></div>`}</div>
+    <div class="ex-chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="${esc(m.label)} chart">${g ? `<line x1="0" x2="${W}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}" class="ex-goal"/>` : ""}${bars}${avgPath ? `<polyline points="${avgPath}" class="ex-avg"/>` : ""}${hits}</svg>${g ? `<span class="ex-goal-l" style="top:${(y(g) / H * 100).toFixed(1)}%">${m.max ? "Limit" : "Goal"}</span>` : ""}</div>
+    <div class="ex-legend"><span><i style="background:${m.color}"></i>${weekly ? "Weekly average" : "Daily"}</span><span><i class="avg"></i>7-${weekly ? "week" : "day"} average</span>${g ? `<span><i class="gl"></i>${m.max ? "Limit" : "Goal"}</span>` : ""}</div>
+    <p class="ex-detail">${detail}</p>`;
+}
+/* ---------- Compare two periods ---------- */
+function compareHTML() {
+  const mode = S.cmpMode || "week", t = todayKey();
+  let a0, a1, b0, b1, la, lb;
+  if (mode === "week") { a0 = weekStartOf(t); a1 = t; b0 = addDays(a0, -7); b1 = addDays(a0, -1); la = "This week"; lb = "Last week"; }
+  else if (mode === "month") { const d0 = parseKey(t); a0 = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-01`; a1 = t; const pm = new Date(d0.getFullYear(), d0.getMonth() - 1, 1); b0 = `${pm.getFullYear()}-${pad(pm.getMonth() + 1)}-01`; b1 = addDays(a0, -1); la = "This month"; lb = "Last month"; }
+  else { a0 = addDays(t, -29); a1 = t; b0 = addDays(t, -59); b1 = addDays(t, -30); la = "Last 30 days"; lb = "30 before"; }
+  const stats = (s, e) => { const ds = []; for (let k = s; k <= e; k = addDays(k, 1)) { const d = composeDay(k); if (d.n && k < t || (k === t && d.n)) ds.push(d); } const n = ds.length, av = fn => n ? ds.reduce((x, d) => x + fn(d), 0) / n : null; const nk = k => { const xs = ds.map(d => dayNuts(d.entries)[k]).filter(x => x.known); return xs.length ? xs.reduce((a, x) => a + x.v, 0) / xs.length : null; };
+    return { n, cal: av(d => d.cal), pro: av(d => d.pro), hit: n ? ds.filter(d => evalDay(d).hit).length / n * 100 : null, water: waterOn() ? av(d => d.water) : null, sod: nutOn() ? nk("sod") : null, fiber: nutOn() ? nk("fiber") : null, sat: nutOn() ? nk("sat") : null }; };
+  const A = stats(a0, a1), B = stats(b0, b1);
+  const rows = [["Days logged", "n", v => fmt(v), 1], ["Avg calories", "cal", v => fmt(v), 0], ["Avg protein", "pro", v => fmtG(v), 1], ["Hit both goals", "hit", v => Math.round(v) + "%", 1], ["Avg water", "water", v => fmtWater(v), 1], ["Avg sodium", "sod", v => fmtNut("sod", v), -1], ["Avg sat. fat", "sat", v => fmtNut("sat", v), -1], ["Avg fiber", "fiber", v => fmtNut("fiber", v), 1]].filter(r => A[r[1]] != null || B[r[1]] != null);
+  const arrow = (a, b, dir) => { if (a == null || b == null || !b) return ""; const ch = (a - b) / Math.abs(b) * 100; if (Math.abs(ch) < 3) return `<i class="cmp-d flat">same</i>`; const good = dir === 0 ? null : (ch > 0) === (dir > 0); return `<i class="cmp-d ${good == null ? "" : good ? "good" : "bad"}">${ch > 0 ? "▲" : "▼"} ${Math.abs(Math.round(ch))}%</i>`; };
+  return `<div class="cal-head"><div><span class="eyebrow">Compare</span><h3>${la} vs. ${lb.toLowerCase()}</h3></div></div>
+    <div class="seg cmp-seg">${[["week", "Weeks"], ["month", "Months"], ["30", "30 days"]].map(([v, l]) => `<button class="${mode === v ? "on" : ""}" data-act="cmpMode" data-v="${v}">${l}</button>`).join("")}</div>
+    <table class="cmp"><thead><tr><th></th><th>${la}</th><th>${lb}</th><th></th></tr></thead><tbody>${rows.map(([l, k, f, dir]) => `<tr><th>${l}</th><td class="num">${A[k] != null ? f(A[k]) : "–"}</td><td class="num muted">${B[k] != null ? f(B[k]) : "–"}</td><td>${arrow(A[k], B[k], dir)}</td></tr>`).join("")}</tbody></table>
+    <p class="hint">Green means a change in the right direction for your goals.</p>`;
+}
+/* ---------- What works for you: foods linked to good and tough days ---------- */
+function worksHTML(N) {
+  const H = histData(N), R = H.rows; if (R.length < 8) return `<div class="cal-head"><div><span class="eyebrow">What works for you</span><h3>Your good-day foods</h3></div></div><p class="hint">Needs about 8 logged days to spot patterns.</p>`;
+  const base = R.filter(r => r.ev.proOK).length / R.length, foods = {};
+  R.forEach(r => { const seen = new Set(r.d.entries.map(e => e.foodId).filter(Boolean)); seen.forEach(id => { (foods[id] ||= { on: 0, hit: 0 }).on++; if (r.ev.proOK) foods[id].hit++; }); });
+  const lifts = Object.entries(foods).filter(([id, x]) => x.on >= 3 && x.on <= R.length - 2 && getFood(id)).map(([id, x]) => { const off = R.length - x.on, offHit = R.filter(r => r.ev.proOK).length - x.hit; return { f: getFood(id), on: x.hit / x.on, off: off ? offHit / off : base, n: x.on }; }).map(x => ({ ...x, lift: x.on - x.off }));
+  const up = lifts.filter(x => x.lift >= 0.15).sort((a, b) => b.lift - a.lift).slice(0, 3), down = lifts.filter(x => x.lift <= -0.15).sort((a, b) => a.lift - b.lift).slice(0, 2);
+  // good days vs other days, always available
+  const good = R.filter(r => r.ev.proOK), other = R.filter(r => !r.ev.proOK);
+  const avg = (rs, fn) => rs.length ? rs.reduce((a, r) => a + fn(r), 0) / rs.length : null;
+  const first = r => { const ts = r.d.entries.map(e => num(e.t)).filter(Boolean).sort((a, b) => a - b); if (!ts.length) return null; const x = new Date(ts[0]); return x.getHours() * 60 + x.getMinutes(); };
+  const late = r => { const tot = r.d.cal || 1; return r.d.entries.filter(e => { const h = new Date(num(e.t)).getHours(); return h >= 20 || h < 4; }).reduce((a, e) => a + num(e.cal), 0) / tot * 100; };
+  const tm = m => m == null ? "–" : `${Math.floor(m / 60) % 12 || 12}:${pad(Math.round(m % 60))} ${m < 720 ? "AM" : "PM"}`;
+  const fAvg = rs => { const xs = rs.map(first).filter(v => v != null); return xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null; };
+  const gd = [["Calories", fmt(avg(good, r => r.d.cal) || 0), fmt(avg(other, r => r.d.cal) || 0)], ...(H.wOn ? [["Water", fmtWater(avg(good, r => r.d.water) || 0), fmtWater(avg(other, r => r.d.water) || 0)]] : []), ["First bite", tm(fAvg(good)), tm(fAvg(other))], ["After 8 pm", Math.round(avg(good, late) || 0) + "%", Math.round(avg(other, late) || 0) + "%"], ["Items logged", r1(avg(good, r => r.d.n) || 0), r1(avg(other, r => r.d.n) || 0)]];
+  const vs = good.length >= 3 && other.length >= 3 ? `<div class="list-h" style="margin-top:6px">Good days vs. other days <span>protein hit (${good.length}) vs. missed (${other.length})</span></div><table class="cmp gvs"><tbody>${gd.map(([l, a, b]) => `<tr><th>${l}</th><td class="num">${a}</td><td class="num muted">${b}</td></tr>`).join("")}</tbody></table>` : "";
+  const row = (x, cls) => `<div class="wk-row ${cls}"><span class="em">${esc(x.f.emoji || "🍽️")}</span><div><b>${esc(x.f.name)}</b><small>With it: protein hit ${Math.round(x.on * 100)}% of ${x.n} days. Without: ${Math.round(x.off * 100)}%.</small></div><i class="wk-lift">${x.lift > 0 ? "+" : ""}${Math.round(x.lift * 100)}</i></div>`;
+  return `<div class="cal-head"><div><span class="eyebrow">What works for you · ${histLabel(N)}</span><h3>Your good-day foods</h3></div></div>
+    ${vs}
+    ${up.length ? `<div class="list-h" style="margin-top:12px">Boosters <span>protein goal hit more often</span></div>${up.map(x => row(x, "up")).join("")}` : `<p class="hint">No single food stands out yet. Log foods from your library and patterns will appear.</p>`}
+    ${down.length ? `<div class="list-h" style="margin-top:10px">Tough-day regulars <span>hit less often</span></div>${down.map(x => row(x, "down")).join("")}` : ""}
+    <p class="hint">Patterns, not causes. A food can travel with other habits.</p>`;
+}
+/* ---------- Leaderboard ---------- */
+function leaderHTML(N) {
+  const tab = S.lbTab || "n", t = todayKey(), agg = {};
+  for (let i = 0; i < N; i++) composeDay(addDays(t, -i)).entries.forEach(e => { const f = e.foodId && getFood(e.foodId), key = f ? f.id : "n:" + e.name; const x = agg[key] ||= { name: f ? f.name : e.name, emoji: f ? f.emoji : e.emoji, n: 0, pro: 0, cal: 0, sod: 0 }; x.n++; x.pro += num(e.pro); x.cal += num(e.cal); x.sod += hasNut(e, "sod") ? num(e.sod) : 0; });
+  const fmtv = { n: v => `${v}×`, pro: v => fmtG(v), cal: v => fmt(v) + " cal", sod: v => fmtNut("sod", v) }[tab];
+  const list = Object.values(agg).filter(x => x[tab] > 0).sort((a, b) => b[tab] - a[tab]).slice(0, 8), max = list.length ? list[0][tab] : 1;
+  return `<div class="cal-head"><div><span class="eyebrow">Leaderboard · ${histLabel(N)}</span><h3>Your top foods</h3></div></div>
+    <div class="seg lb-seg">${[["n", "Most logged"], ["pro", "Protein"], ["cal", "Calories"], ...(nutOn() ? [["sod", "Sodium"]] : [])].map(([v, l]) => `<button class="${tab === v ? "on" : ""}" data-act="lbTab" data-v="${v}">${l}</button>`).join("")}</div>
+    ${list.length ? `<div class="lb-list">${list.map((x, i) => `<div class="lb-row"><span class="lb-rank ${i < 3 ? "top" + (i + 1) : ""}">${i + 1}</span><span class="em">${esc(x.emoji || "🍽️")}</span><span class="lb-name">${esc(x.name)}</span><span class="lb-bar"><i style="width:${Math.round(x[tab] / max * 100)}%;background:${{ n: "var(--accent)", pro: "var(--pro)", cal: "var(--cal)", sod: "var(--warn)" }[tab]}"></i></span><b class="num">${fmtv(x[tab])}</b></div>`).join("")}</div>` : `<p class="hint">Nothing logged in this range yet.</p>`}`;
+}
+/* ---------- Achievements ---------- */
+function achievementsHTML() {
+  const t = todayKey(), keys = knownDayKeys().filter(k => k <= t), days = keys.map(composeDay), logged = days.filter(d => d.n);
+  const st = streakInfo(); let run = 0, bestRun = 0, prev = null; keys.forEach(k => { const d = composeDay(k); if (d.n && (!prev || addDays(prev, 1) === k)) run++; else run = d.n ? 1 : 0; if (d.n) prev = k; bestRun = Math.max(bestRun, run); });
+  const proDays = logged.filter(d => evalDay(d).proOK).length, waterDays = days.filter(d => d.goalWater && d.water >= d.goalWater).length, items = logged.reduce((a, d) => a + d.n, 0);
+  const distinct = new Set(); logged.forEach(d => d.entries.forEach(e => distinct.add(e.foodId || e.name)));
+  const planned = keys.filter(k => (composeDay(k).plan || []).length || composeDay(k).entries.some(e => e.fromPlan)).length;
+  const recipes = foodsList().filter(f => f.kind === "recipe").length, sodOK = nutOn() ? logged.filter(d => { const x = dayNuts(d.entries).sod; return x.known && x.v <= nutGoal("sod"); }).length : 0, weighs = Object.keys(weightsMap()).length;
+  const A = [
+    ["🌱", "First steps", "Log your first food", items, 1], ["📅", "Week warrior", "Log 7 days in a row", bestRun, 7], ["🗓️", "Month of logs", "Log 30 days in a row", bestRun, 30],
+    ["🔥", "Locked in", "Hit both goals 5 days in a row", st.best, 5], ["💪", "Protein pro", "Hit protein on 10 days", proDays, 10], ["🏆", "Protein legend", "Hit protein on 50 days", proDays, 50],
+    ...(waterOn() ? [["💧", "Hydrated", "Hit your water goal on 7 days", waterDays, 7]] : []), ["💯", "Century club", "Log 100 items", items, 100], ["🧭", "Explorer", "Log 50 different foods", distinct.size, 50],
+    ["📝", "Planner", "Plan 5 different days", planned, 5], ["👩‍🍳", "Home chef", "Save 3 recipes", recipes, 3], ...(nutOn() ? [["🧂", "Salt smart", "Stay under your sodium limit on 7 days", sodOK, 7]] : []), ["⚖️", "Steady scale", "Log 10 weigh-ins", weighs, 10]
+  ];
+  const done = A.filter(a => a[3] >= a[4]).length;
+  return `<div class="cal-head"><div><span class="eyebrow">Achievements</span><h3>${done} of ${A.length} unlocked</h3></div></div>
+    <div class="ach-grid">${A.map(([em, name, how, v, goal]) => { const ok = v >= goal; return `<div class="ach ${ok ? "ok" : ""}" title="${esc(how)}"><span class="ach-em">${em}</span><b>${name}</b><small>${esc(how)}</small>${ok ? `<i class="ach-done">${IC.check}Unlocked</i>` : `<span class="ach-prog"><i style="width:${Math.min(100, Math.round(v / goal * 100))}%"></i></span><small class="num">${fmt(Math.min(v, goal))} / ${fmt(goal)}</small>`}</div>`; }).join("")}</div>`;
+}
 function recordsHTML() {
   const t = todayKey(), keys = knownDayKeys().filter(k => k <= t), days = keys.map(composeDay).filter(d => d.n || d.water);
   if (days.length < 3) return `<div class="cal-head"><div><span class="eyebrow">Records</span><h3>Your personal bests</h3></div></div><p class="hint">Records start appearing after a few days of logging.</p>`;
@@ -2921,15 +3028,19 @@ VIEWS.history = {
     <div class="kpis kpis5" id="hKpis"></div>
     <div class="hist-grid" style="margin-top:14px">
       <section class="card ins-card hist-wide" id="hIns"></section>
+      <section class="card ex-card hist-wide" id="hChart"></section>
       <section class="card cal-card" id="hCal"></section>
       <section class="card wsum-card" id="hWeek"></section>
-      <section class="card chart-card" id="hChart"></section>
       <section class="card score-card" id="hScore"></section>
       <section class="card water-card" id="hWater"></section>
+      <section class="card cmp-card" id="hCmp"></section>
+      <section class="card works-card" id="hWorks"></section>
       <section class="card tod-card" id="hTod"></section>
       <section class="card heat-card" id="hHeat"></section>
       <section class="card macro-card" id="hMacro"></section>
+      <section class="card lb-card" id="hLb"></section>
       <section class="card grid-card hist-wide" id="hGrid"></section>
+      <section class="card ach-card hist-wide" id="hAch"></section>
       <section class="card rec-card hist-wide" id="hRec"></section>
       <section class="card chart-card hist-wide" id="hWeight"></section>
       <section class="card coach-wrap hist-wide" id="hCoach"></section>
@@ -2986,36 +3097,12 @@ VIEWS.history = {
       <div class="cal-dow">${"SMTWTFS".split("").map(c => `<span>${c}</span>`).join("")}</div><div class="cal-days">${cells}</div>
       <p class="hint" style="margin:10px 2px 0">Green days with a check hit both goals. Tap any day to view or edit it.</p>`;
     // chart
-    const N = histN(), weekly = N > 120, H = 100, maxF = 1.5;
-    let bars = "", W;
-    if (!weekly) {
-      W = N * 10;
-      const keys = Array.from({ length: N }, (_, i) => addDays(t, i - (N - 1)));
-      keys.forEach((k, i) => {
-        const d = composeDay(k), ev = evalDay(d), x = i * 10;
-        if (S.chartPick === k) bars += `<rect class="bar-sel" x="${x}" y="0" width="10" height="${H}"/>`;
-        if (ev.tracked) {
-          const ch = clamp(d.cal / (d.goalCal || 1), 0, maxF) / maxF * H, ph = clamp(d.pro / (d.goalPro || 1), 0, maxF) / maxF * H;
-          bars += `<rect class="bc${ev.calOK ? "" : " miss"}" x="${x + 1.2}" y="${H - ch}" width="3.6" height="${ch}"/><rect class="bp${ev.proOK ? "" : " miss"}" x="${x + 5.2}" y="${H - ph}" width="3.6" height="${ph}"/>`;
-        }
-        bars += `<rect x="${x}" y="0" width="10" height="${H}" fill="transparent" data-act="chartDay" data-k="${k}"/>`;
-      });
-    } else {
-      const wk = weekBlocks(N); W = wk.length * 10;
-      wk.forEach((b, i) => {
-        const ld = b.days.filter(d => d.n && d.date < t), x = i * 10; if (!ld.length) return;
-        const avg = k => ld.reduce((s, d) => s + num(d[k]), 0) / ld.length, cf = avg("cal") / (avg("goalCal") || 1), pf = avg("pro") / (avg("goalPro") || 1);
-        const hits = ld.filter(d => evalDay(d).hit).length, ch = clamp(cf, 0, maxF) / maxF * H, ph = clamp(pf, 0, maxF) / maxF * H;
-        bars += `<rect class="bc${ld.filter(d => evalDay(d).calOK).length / ld.length >= 0.5 ? "" : " miss"}" x="${x + 1.2}" y="${H - ch}" width="3.6" height="${ch}"><title>Week of ${dateShort(b.start)}: ${fmt(avg("cal"))} cal, ${fmtG(avg("pro"))} protein, ${hits} of ${ld.length} days hit</title></rect><rect class="bp${ld.filter(d => evalDay(d).proOK).length / ld.length >= 0.5 ? "" : " miss"}" x="${x + 5.2}" y="${H - ph}" width="3.6" height="${ph}"/>`;
-      });
-    }
-    let detail;
-    if (S.chartPick) { const d = composeDay(S.chartPick), ev = evalDay(d); detail = ev.tracked ? `${dateShort(S.chartPick)}: ${fmt(d.cal)} cal of ${fmt(d.goalCal)}, ${fmtG(d.pro)} of ${fmtG(d.goalPro)} protein. ${ev.hit ? "Goals hit." : !ev.calOK && !ev.proOK ? "Missed both." : !ev.calOK ? "Calories missed." : "Protein short."}` : `${dateShort(S.chartPick)}: nothing logged.`; }
-    else { const r = rangeStats(N); detail = r.tracked ? `Average over ${r.tracked} logged day${r.tracked === 1 ? "" : "s"}: ${fmt(r.avgCal)} cal and ${fmtG(r.avgPro)} protein. ${weekly ? "Each pair of bars is one week’s average; faded means you hit it on fewer than half of that week’s days." : "Tap a bar for that day."}` : "Log a few days to see your trend."; }
-    $("#hChart").innerHTML = `<div class="cal-head"><div><span class="eyebrow">Trend · ${weekly ? "by week" : "by day"}</span><h3>Calories and protein</h3></div><div class="seg hidden" style="width:180px">${[7, 30, 90].map(n => `<button class="${N === n ? "on" : ""}" data-act="histRange" data-n="${n}">${n}D</button>`).join("")}</div></div>
-      <div class="chart-wrap"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg><div class="chart-goal" style="top:${(1 - 1 / maxF) * 100}%"><span>Goal</span></div></div>
-      <div class="legend"><span><i style="background:var(--cal)"></i>Calories</span><span><i style="background:var(--pro)"></i>Protein</span><span><i style="background:var(--fill3)"></i>Faded means missed</span></div>
-      <div class="chart-detail">${esc(detail)}</div>`;
+    const N = histN();
+    setHTML($("#hChart"), exploreHTML(N));
+    setHTML($("#hCmp"), compareHTML());
+    setHTML($("#hWorks"), worksHTML(N));
+    setHTML($("#hLb"), leaderHTML(N));
+    setHTML($("#hAch"), achievementsHTML());
     // top protein sources over the chosen range, grouped by food (renamed foods and older entries of the same food count together)
     const agg = {}, byName = {}; let proTotal = 0;
     foodsList().forEach(f => { byName[f.name.trim().toLowerCase()] = f; });
@@ -4824,6 +4911,10 @@ const ACT = {
   libClear: () => { S.lib = { ...S.lib, q: "", filter: "all", place: "" }; const s = $("#lSearch"); if (s) s.value = ""; render(); },
   libSortBy: el => { const k = el.dataset.k; if (!k) return; if (S.lib.sort === k) S.lib.dir = -(S.lib.dir || 1); else { S.lib.sort = k; S.lib.dir = 1; } render(); },
   histRange: el => { S.histRange = el.dataset.n === "all" ? "all" : num(el.dataset.n); S.chartPick = null; render(); },
+  exMetric: el => { S.exMetric = el.dataset.v; S.exPick = null; render(); },
+  exPick: el => { S.exPick = S.exPick === el.dataset.k ? null : el.dataset.k; render(); },
+  cmpMode: el => { S.cmpMode = el.dataset.v; render(); },
+  lbTab: el => { S.lbTab = el.dataset.v; render(); },
   chartDay: el => { S.chartPick = S.chartPick === el.dataset.k ? null : el.dataset.k; render(); },
   calNav: el => { const m = (S.calMonth || todayKey().slice(0, 7)) + "-01"; const d = parseKey(m); d.setMonth(d.getMonth() + num(el.dataset.d)); const nk = dkey(d).slice(0, 7); if (nk > todayKey().slice(0, 7)) return; S.calMonth = nk; render(); },
   setMode: el => { setGoals({ calMode: el.dataset.v }); mountedSettingsRefresh(); },
@@ -7310,6 +7401,66 @@ header.top h1{letter-spacing:-.012em!important}
 .need-box{margin:10px 2px 4px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--warn) 9%,var(--cell))}
 .need-box .need-note{margin:0}
 .need-acts{display:flex;gap:8px;margin-top:8px}
+</style>
+<style id="v81">
+/* explore */
+.ex-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 4px;margin:10px 0 4px;scrollbar-width:none}
+.ex-chips::-webkit-scrollbar{display:none}
+.ex-chips button{flex:none;height:32px;padding:0 12px;border-radius:999px;border:0;background:var(--fill);color:var(--text2);font-size:13px;font-weight:650;display:inline-flex;align-items:center;gap:6px}
+.ex-chips button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.ex-chips button.on{background:var(--text);color:var(--bg)}
+.ex-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.ex-stats>div{padding:10px 12px;border-radius:14px;background:var(--fill2);display:flex;flex-direction:column;gap:2px;min-width:0}
+.ex-stats span{font-size:11.5px;font-weight:650;color:var(--text2)}.ex-stats b{font-size:18px}.ex-stats b small,.ex-stats small{font-size:11.5px;color:var(--text3);font-weight:600}
+.ex-chart{position:relative;height:190px;margin-top:4px}
+.ex-chart svg{width:100%;height:100%;display:block;overflow:visible}
+.ex-bar{fill:color-mix(in srgb,var(--c) 55%,transparent);transition:fill .2s}
+.ex-bar.good{fill:var(--c)}.ex-bar.over{fill:var(--bad)}.ex-bar.on{fill:var(--text)}
+.ex-dot{stroke:var(--cell);stroke-width:1.5;vector-effect:non-scaling-stroke}.ex-dot.on{stroke:var(--text);stroke-width:2}
+.ex-avg{fill:none;stroke:var(--text);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.75}
+.ex-goal{stroke:var(--text3);stroke-dasharray:5 5;stroke-width:1;vector-effect:non-scaling-stroke}
+.ex-goal-l{position:absolute;right:0;transform:translateY(-120%);font-size:10.5px;font-weight:700;color:var(--text3)}
+.ex-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--text2)}
+.ex-legend span{display:flex;align-items:center;gap:6px}.ex-legend i{width:12px;height:8px;border-radius:3px}
+.ex-legend i.avg{height:2px;background:var(--text);opacity:.75}.ex-legend i.gl{height:0;border-top:1.5px dashed var(--text3)}
+.ex-detail{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--fill2);font-size:13.5px;color:var(--text2)}.ex-detail b{color:var(--text)}
+/* compare */
+.cmp-seg{margin:10px 0 6px;max-width:320px}
+.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+.cmp th,.cmp td{padding:8px 4px;text-align:right;border-bottom:.5px solid var(--sep)}
+.cmp thead th{font-size:11.5px;font-weight:700;color:var(--text3);border-bottom:0}
+.cmp tbody th{text-align:left;font-weight:650;color:var(--text2)}
+.cmp td.num{font-weight:700}.cmp td.muted{color:var(--text3);font-weight:600}
+.cmp-d{font-style:normal;font-size:11.5px;font-weight:750;padding:2px 7px;border-radius:999px;background:var(--fill);color:var(--text2);white-space:nowrap}
+.cmp-d.good{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}.cmp-d.bad{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
+/* works */
+.wk-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0}
+.wk-row .em{width:34px;height:34px;font-size:18px}
+.wk-row b{display:block;font-size:14.5px}.wk-row small{font-size:12px;color:var(--text2)}
+.wk-lift{font-style:normal;font-weight:800;font-size:15px;padding:4px 9px;border-radius:10px}
+.wk-row.up .wk-lift{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}.wk-row.down .wk-lift{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
+/* leaderboard */
+.lb-seg{margin:10px 0 8px}
+.lb-list{display:flex;flex-direction:column;gap:7px}
+.lb-row{display:grid;grid-template-columns:24px 30px minmax(0,1.3fr) minmax(50px,1fr) auto;gap:8px;align-items:center}
+.lb-rank{font-weight:800;text-align:center;color:var(--text3);font-size:13px}
+.lb-rank.top1{color:#E2A400}.lb-rank.top2{color:#9AA3AE}.lb-rank.top3{color:#C27C3E}
+.lb-row .em{width:30px;height:30px;font-size:16px}
+.lb-name{font-size:13.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-bar{height:8px;border-radius:999px;background:var(--fill);overflow:hidden}.lb-bar i{display:block;height:100%;border-radius:999px;transition:width .6s var(--glide)}
+.lb-row b{font-size:13px;text-align:right;white-space:nowrap}
+/* achievements */
+.ach-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+.ach{position:relative;display:flex;flex-direction:column;gap:3px;padding:14px;border-radius:18px;background:var(--fill2);filter:grayscale(.85);opacity:.75}
+.ach.ok{filter:none;opacity:1;background:linear-gradient(155deg,color-mix(in srgb,#FFB020 16%,var(--cell)),color-mix(in srgb,var(--accent) 10%,var(--cell)));box-shadow:inset 0 0 0 1px color-mix(in srgb,#FFB020 30%,transparent)}
+.ach-em{font-size:28px;line-height:1;margin-bottom:4px}
+.ach b{font-size:14px}.ach small{font-size:11.5px;color:var(--text2);line-height:1.35}
+.ach-prog{height:5px;border-radius:999px;background:var(--fill);overflow:hidden;margin-top:6px}.ach-prog i{display:block;height:100%;background:var(--accent)}
+.ach-done{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-size:11.5px;font-weight:750;color:var(--good);margin-top:6px}.ach-done svg{width:12px;height:12px}
+@media (prefers-reduced-motion: no-preference){ .ach.ok{animation:achIn .6s var(--spring) both} @keyframes achIn{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}} }
+@media (max-width: 899px){ .ach-grid{grid-template-columns:repeat(2,minmax(0,1fr))} .ex-stats b{font-size:16px} }
+.gvs th{width:40%}
+.ex-chips{flex-wrap:wrap;overflow:visible}
 </style>
 </body>
 </html>
