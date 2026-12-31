@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-kX8u659gWVo2rRiHjx4kvZJoj6EKU6WZK6D+g5/dAhE=' 'sha256-ukouVa1ohqa61YYlcQNH//qfaMJMEEcuA4BWCTjr97w=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-bQSewmwOWgTzzhPwZSmvQq6HD2C4Jr6+e7MT/vzkF2Q=' 'sha256-XHAfWkUZcKrEi1rVQ9bsxBIC3sPcg5HEdlD/9rMn+Uo=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "7.8";
+const APP_VERSION = "7.9";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1856,6 +1856,8 @@ function freshness(f) {
   if (!num(f.lastUsed) && num(f.created) && (Date.now() - num(f.created)) / DAY_MS < 30) return "new";
   return "dormant";
 }
+const needsData = f => !!f && f.kind !== "meal" && nutOn() && (nutMissing(f) || !!f.nutEst);
+const missingWords = f => NUTS.filter(n => !hasNut(f, n.k)).map(n => n.word);
 const isStale = f => f.kind !== "meal" && freshness(f) === "dormant";
 /* What time of day you usually eat each food, from your recent log */
 function usualHours() {
@@ -2079,7 +2081,7 @@ function planHTML(d) {
     body += `<div class="plan-list">${plan.map(x => `<div class="plan-item"><span class="em">${esc(x.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.name)}</div><div class="f-sub">${esc(qtyText({ serving: x.srv, pcOne: x.pcOne, pcMany: x.pcMany, wu: x.wu }, x.qty, x.unit))} · ${fmt(x.cal)} cal · <b class="pro">${fmtG(x.pro)}</b></div></div><div class="pi-act">${future ? "" : `<button class="icon-btn ok" data-act="planAte" data-id="${esc(x.id)}" aria-label="I ate ${esc(x.name)}" title="I ate it">${IC.check}</button>`}<button class="icon-btn plain" data-act="planDrop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)} from plan" title="Remove">${IC.close}</button></div></div>`).join("")}</div>
       <div class="plan-sum num">${planStatBox("Calories", tc, d.goalCal, "", calStatus(d, tc))}${planStatBox("Protein", tp, d.goalPro, " g", tp >= d.goalPro ? { cls: "good", t: tp - d.goalPro >= 1 ? `Covered, +${fmtG(tp - d.goalPro)}` : "Covered" } : { cls: "", t: `${fmtG(d.goalPro - tp)} to go` })}</div>
       <p class="plan-planned num">${future ? "Planned for this day" : `Logged ${fmt(d.cal)} cal · ${fmtG(d.pro)}, planned`} <b>${fmt(pt.cal)} cal · ${fmtG(pt.pro)}</b></p>`;
-      body += planNutsHTML(d, plan);
+
   }
   const showIdea = !(R <= 60 && P <= 4) && !(plan.length && closesC && closesP) && foodsList().filter(f => f.kind !== "meal").length >= 3 && (future ? plan.length > 0 && R - pt.cal <= 1300 : (evening || R <= 1300 || h >= 15 || plan.length));
   if (showIdea) {
@@ -2451,15 +2453,30 @@ function fitsHTML(d) {
 function todayNutsHTML(d) {
   if (!nutOn()) return "";
   const plan = d.plan || [], L = dayNuts(d.entries), Pn = plan.length ? dayNuts(plan) : null, t = todayKey();
-  const title = d.date === t ? "Today’s nutrients" : d.date > t ? "Nutrients, as planned" : "This day’s nutrients";
-  if (!d.n && !plan.length) return `<section class="card tn-card"><div class="tn-h"><span class="eyebrow">${title}</span></div><p class="hint" style="margin:6px 0 0">Log something and carbs, fat, sodium, and the rest show up here.</p></section>`;
-  const rows = NUTS.map(n => {
+  const title = d.date === t ? "Today’s nutrients" : d.date > t ? "Nutrients, as planned" : "Nutrients this day";
+  if (!d.n && !plan.length) return `<section class="card tn-card"><div class="tn-h"><span class="eyebrow">${title}</span></div><p class="tn-empty">Log something and your nutrients show up here.</p></section>`;
+  const unknown = [], warns = [];
+  const row = n => {
     const a = L[n.k], p = Pn ? Pn[n.k] : { v: 0, known: 0 }, g = nutGoal(n.k);
-    if (!a.known && !p.known) return `<div class="tn none"><span class="tn-k">${n.label}</span><span class="tn-bar"></span><b class="num">–</b></div>`;
+    if (!a.known && !p.known) { unknown.push(n.word); return ""; }
     const tot = a.v + p.v, st = nutStatus(n.k, tot), wa = Math.min(100, a.v / g * 100), wp = Math.max(0, Math.min(100 - wa, p.v / g * 100));
-    return `<div class="tn ${st}"><span class="tn-k">${n.label}</span><span class="tn-bar"><i class="a" style="width:${wa.toFixed(1)}%"></i><i class="p" style="width:${wp.toFixed(1)}%"></i></span><b class="num">${fmtNut(n.k, a.v)}${p.v > 0 ? `<small class="tn-plus">+${fmtNut(n.k, p.v)}</small>` : ""}</b><span class="tn-g num">${fmtNut(n.k, g)}</span></div>`;
-  }).join("");
-  return `<section class="card tn-card" data-act="openNuts" role="button" tabindex="0"><div class="tn-h"><span class="eyebrow">${title}</span>${Pn ? `<span class="tn-leg"><i class="a"></i>eaten <i class="p"></i>planned</span>` : ""}</div><div class="tn-list">${rows}</div></section>`;
+    let note;
+    if (n.kind === "max") note = tot > g ? `<em class="bad">${fmtNut(n.k, tot - g)} over${a.v <= g && p.v > 0 ? " with your plan" : ""}</em>` : `${fmtNut(n.k, g - tot)} left${p.v > 0 ? " after your plan" : ""}`;
+    else if (n.kind === "min") note = tot >= g ? `<em class="good">Goal met</em>` : `${fmtNut(n.k, g - tot)} to go`;
+    else note = `${Math.round(tot / g * 100)}% of daily value`;
+    if (p.v > 0 && n.kind === "max" && tot > g && a.v <= g) warns.push(`Your plan puts ${n.word} over the limit`);
+    return `<div class="tn2 ${st}"><div class="tn2-top"><span class="tn2-k">${n.label === "Sat. fat" ? "Saturated fat" : n.label}</span><span class="tn2-v num"><b>${fmtNut(n.k, a.v)}</b> of ${fmtNut(n.k, g)}</span></div>
+      <span class="tn2-bar"><i class="a" style="width:${wa.toFixed(1)}%"></i><i class="p" style="width:${wp.toFixed(1)}%"></i></span>
+      <div class="tn2-note">${note}${p.v > 0 ? `<span class="tn2-plan">+${fmtNut(n.k, p.v)} planned</span>` : ""}</div></div>`;
+  };
+  const lim = NUTS.filter(n => n.kind === "max").map(row).join(""), dv = NUTS.filter(n => n.kind !== "max").map(row).join("");
+  return `<section class="card tn-card" data-act="openNuts" role="button" tabindex="0">
+    <div class="tn-h"><span class="eyebrow">${title}</span>${Pn ? `<span class="tn-leg"><i class="a"></i>eaten <i class="p"></i>planned</span>` : ""}</div>
+    ${warns.length ? `<p class="tn-warn">${IC.alert}${esc(warns.join(". "))}.</p>` : ""}
+    ${lim ? `<div class="tn-group"><span class="tn-gh">Stay under</span>${lim}</div>` : ""}
+    ${dv ? `<div class="tn-group"><span class="tn-gh">Daily values</span>${dv}</div>` : ""}
+    ${unknown.length ? `<p class="tn-unk">No data yet: ${esc(unknown.join(", "))}</p>` : ""}
+  </section>`;
 }
 function nutStripHTML(d) {
   if (!nutOn() || !d.n) return "";
@@ -2515,6 +2532,7 @@ function libList() {
   let list = foodsList();
   if (q) list = list.filter(f => f.name.toLowerCase().includes(q) || String(f.place || "").toLowerCase().includes(q));
   if (L.filter === "fav") list = list.filter(f => f.fav);
+  if (L.filter === "needs") list = list.filter(needsData).sort((a, b) => missingWords(b).length - missingWords(a).length || a.name.localeCompare(b.name));
   if (L.filter === "stale") list = list.filter(isStale).sort((a, b) => daysSinceUsed(b) - daysSinceUsed(a));
   if (L.filter === "recipe") list = list.filter(f => f.kind === "recipe");
   if (L.filter === "meal") list = list.filter(f => f.kind === "meal");
@@ -2547,7 +2565,9 @@ VIEWS.library = {
     setHTML($("#lCount"), all.length ? `${all.length} item${all.length === 1 ? "" : "s"}` : "Your foods, recipes, and meals");
     const staleN = foodsList().filter(isStale).length;
     setHTML($("#lStale"), L.filter === "stale" ? (staleN ? `<div class="stale-bar"><div><b>${staleN} food${staleN === 1 ? "" : "s"} you haven’t logged in 2 months</b><span>Hidden foods stay in your library but stop showing up in ideas and suggestions.</span></div><div class="sb-btns"><button class="btn small" data-act="staleHide">Hide all from ideas</button><button class="btn small danger" data-act="staleDelete">Delete all</button></div></div>` : `<div class="stale-bar"><div><b>Everything here is in use.</b><span>Foods you haven’t logged in 2 months show up here.</span></div></div>`) : "");
-    setHTML($("#lFilter"), [["all", "All"], ["fav", "Favorites"], ["recipe", "Recipes"], ["meal", "Meals"], ...(staleN || L.filter === "stale" ? [["stale", `Not used lately${staleN ? ` · ${staleN}` : ""}`]] : [])].map(([v, l]) => `<button class="${L.filter === v ? "on" : ""}" data-act="libFilter" data-v="${v}">${l}</button>`).join(""));
+    const needN = foodsList().filter(needsData).length;
+    if (L.filter === "needs") setHTML($("#lStale"), needN ? `<div class="stale-bar need-bar"><div><b>${needN} food${needN === 1 ? " needs" : "s need"} data</b><span>They’re missing nutrients, or have AI estimates you may want to replace with label numbers. Tap a food to see what’s missing.</span></div><div class="sb-btns">${foodsList().some(needsBarcodeNuts) ? `<button class="btn small" data-act="libNutBarcode">${IC.barcode}Fill from barcodes</button>` : ""}${S.ai ? `<button class="btn small primary" data-act="libNutFill">${IC.sparkle}Estimate with AI</button>` : ""}</div></div>` : `<div class="stale-bar need-bar"><div><b>Everything is filled in.</b><span>Foods missing nutrients show up here.</span></div></div>`);
+    setHTML($("#lFilter"), [["all", "All"], ["fav", "Favorites"], ["recipe", "Recipes"], ["meal", "Meals"], ...(needN || L.filter === "needs" ? [["needs", `Needs data${needN ? ` · ${needN}` : ""}`]] : []), ...(staleN || L.filter === "stale" ? [["stale", `Not used lately${staleN ? ` · ${staleN}` : ""}`]] : [])].map(([v, l]) => `<button class="${L.filter === v ? "on" : ""}" data-act="libFilter" data-v="${v}">${l}</button>`).join(""));
     setHTML($("#lPlace"), placeOptions(L.place));
     setHTML($("#lSort"), [["used", "Most used"], ["az", "A to Z"], ["place", "By place"], ["pro", "Most protein"], ["protein", "Protein per calorie"], ["cal", "Most calories"], ...(nutOn() ? [["carb", "Most carbs"], ["fat", "Most fat"], ["sod", "Most sodium"]] : []), ["new", "Newest"]].map(([v, l]) => `<option value="${v}" ${L.sort === v ? "selected" : ""}>${l}</option>`).join(""));
     const el = $("#lList"), list = libList();
@@ -2567,7 +2587,7 @@ function libRows(list) {
     return `<div class="lrow" data-act="editFood" data-id="${esc(f.id)}" role="button" tabindex="0">
       <span class="em big${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}</span>
       <div class="lr-main">
-        <div class="lr-name">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</div>
+        <div class="lr-name">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}${needsData(f) ? ` <span class="need-tag" title="Missing: ${esc(missingWords(f).join(", ") || "label numbers")}">${nutMissing(f) ? "Needs data" : "Estimated"}</span>` : ""}</div>
         <div class="lr-meta">${batchOf(f) && num(f.batch.left) >= 0.25 ? `<span class="ptag left">🧊 ${fmtQty(f.batch.left)} in fridge</span>` : ""}${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : ""}<span>${esc(f.kind === "meal" ? mealContents(f) : f.serving || "1 serving")}</span></div>
         <div class="lr-nums num"><span><b>${fmt(f.cal)}</b> cal</span><span><b class="pro">${fmtG(f.pro)}</b> protein</span></div>
       </div>
@@ -2580,7 +2600,7 @@ function libTable(list) {
   return `<div class="card ltable"><table>
     <thead><tr>${th("az", "Food", "c-name")}${th("place", "Place", "col-place")}${th("", "Serving", "col-serv")}${th("cal", "Calories", "r")}${th("pro", "Protein", "r")}${nutOn() ? `${th("carb", "Carbs", "r col-carb")}${th("fat", "Fat", "r col-fat")}${th("sod", "Sodium", "r col-sod")}` : ""}${th("protein", "Protein per 100 cal", "r col-dens")}${th("used", "★", "c")}</tr></thead>
     <tbody>${list.map(f => { const p = placeOf(f), pt = p ? ptype(p.type) : null; return `<tr data-act="editFood" data-id="${esc(f.id)}" tabindex="0">
-      <td class="c-name"><div class="cn"><span class="em${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}</span><span class="tn">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}</span></div></td>
+      <td class="c-name"><div class="cn"><span class="em${p ? " pt-" + p.type : ""}">${esc(f.emoji || "🍽️")}</span><span class="tn">${esc(f.name)}${f.kind === "meal" ? ' <span class="kind">Meal</span>' : f.kind === "recipe" ? ' <span class="kind">Recipe</span>' : ""}${needsData(f) ? ` <span class="need-tag" title="Missing: ${esc(missingWords(f).join(", ") || "label numbers")}">${nutMissing(f) ? "Needs data" : "Estimated"}</span>` : ""}</span></div></td>
       <td class="col-place">${p ? `<span class="ptag pt-${p.type}">${pt ? pt.em : ""} ${esc(p.name)}</span>` : `<span class="muted">None</span>`}</td>
       <td class="muted col-serv">${esc(f.kind === "meal" ? mealContents(f) : f.serving || "1 serving")}</td>
       <td class="r num"><b>${fmt(f.cal)}</b></td><td class="r num"><b class="pro">${fmtG(f.pro)}</b></td>${nutOn() ? ["carb", "fat", "sod"].map(k => `<td class="r num muted col-${k}">${hasNut(f, k) ? fmtNut(k, f[k]) + (f.nutEst ? "<sup>≈</sup>" : "") : "–"}</td>`).join("") : ""}<td class="r num muted col-dens">${density(f)} g</td>
@@ -4138,6 +4158,7 @@ function edFoodHTML() {
   return `<div class="group">
       <div class="row"><span class="lbl">Serving</span><input data-in="edServing" placeholder="1 cup or 8 nuggets" value="${esc(f.serving || "")}"></div>
       <div class="row"><span class="lbl">Serving weight</span><input data-in="edGrams" inputmode="decimal" placeholder="Optional" value="${f.grams ?? ""}" class="short"><select data-ch="edWUnit" aria-label="Weight unit"><option value="g" ${f.wUnit !== "ml" ? "selected" : ""}>g</option><option value="ml" ${f.wUnit === "ml" ? "selected" : ""}>mL</option></select></div>
+      ${!ED.isNew && needsData(f) && nutMissing(f) ? `<p class="need-note">${IC.alert}Missing: ${esc(missingWords(f).join(", "))}. Add them from the label, or use the buttons under Other nutrients.</p>` : ""}
       <div class="row"><span class="lbl">Servings per package<br><small class="muted">Optional. Helps Shop know when you’re running low</small></span><input data-in="edPkg" inputmode="decimal" placeholder="–" value="${f.pkg && num(f.pkg.servings) ? f.pkg.servings : ""}" class="short"></div>
       <div class="row"><span class="lbl">Calories</span><input data-in="edCal" inputmode="decimal" placeholder="0" value="${esc(f.cal ?? "")}"></div>
       <div class="row"><span class="lbl">Protein</span><input data-in="edPro" inputmode="decimal" placeholder="0" value="${esc(f.pro ?? "")}"><span class="unit">g</span></div>
@@ -7184,6 +7205,53 @@ header.top h1{letter-spacing:-.012em!important}
 .set-group{font-family:var(--display);font-size:22px;font-weight:800;letter-spacing:-.01em;margin:26px 2px 4px;scroll-margin-top:64px}
 .set-group:first-of-type{margin-top:8px}
 @media (min-width: 900px){ .rec-grid,.fun{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))} }
+</style>
+<style id="v79">
+/* nutrients card: clear and calm */
+.tn-card{padding:16px 18px}
+.tn-empty{margin:4px 0 0;font-size:13.5px;color:var(--text2)}
+.tn-group{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.tn-group+.tn-group{padding-top:12px;border-top:1px solid var(--line)}
+.tn-gh{font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--text3)}
+.tn2{display:flex;flex-direction:column;gap:5px}
+.tn2-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.tn2-k{font-size:14px;font-weight:650}
+.tn2-v{font-size:13px;color:var(--text2);white-space:nowrap}.tn2-v b{font-size:15px;color:var(--text)}
+.tn2-bar{display:flex;height:6px;border-radius:999px;background:var(--fill);overflow:hidden}
+.tn2-bar i{display:block;height:100%}
+.tn2-bar i.a{background:var(--accent)}.tn2-bar i.p{background:color-mix(in srgb,var(--accent) 32%,transparent)}
+.tn2.met .tn2-bar i.a{background:var(--good)}.tn2.near .tn2-bar i.a{background:var(--warn)}.tn2.over .tn2-bar i.a{background:var(--bad)}
+.tn2.over .tn2-bar i.p,.tn2.near .tn2-bar i.p{background:color-mix(in srgb,var(--bad) 30%,transparent)}
+.tn2.over .tn2-v b{color:var(--bad)}
+.tn2-note{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text3)}
+.tn2-note em{font-style:normal;font-weight:700}.tn2-note em.bad{color:var(--bad)}.tn2-note em.good{color:var(--good)}
+.tn2-plan{color:var(--text2);font-weight:600}
+.tn-unk{margin:12px 0 0;font-size:12px;color:var(--text3)}
+.tn-warn{display:flex;gap:6px;align-items:flex-start;margin:10px 0 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad);font-size:12.5px;font-weight:650}
+.tn-warn svg{width:14px;height:14px;flex:none;margin-top:1px}
+.tcol-a .tn-card{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);color:#fff}
+.tcol-a .tn2-k,.tcol-a .tn2-v b{color:#fff}
+.tcol-a .tn2-v,.tcol-a .tn2-plan{color:rgba(255,255,255,.7)}
+.tcol-a .tn2-note,.tcol-a .tn-gh,.tcol-a .tn-unk,.tcol-a .tn-empty{color:rgba(255,255,255,.55)}
+.tcol-a .tn2-bar{background:rgba(255,255,255,.12)}
+.tcol-a .tn-group+.tn-group{border-color:rgba(255,255,255,.1)}
+.tcol-a .tn2.over .tn2-v b,.tcol-a .tn2-note em.bad{color:#FF8A80}
+.tcol-a .tn-warn{background:rgba(255,120,110,.16);color:#FFB4AB}
+/* library: needs data */
+.need-tag{display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:750;letter-spacing:.03em;background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn);white-space:nowrap}
+.need-bar{background:color-mix(in srgb,var(--warn) 8%,var(--cell))}
+.need-note{display:flex;gap:6px;align-items:flex-start;margin:10px 2px 4px;font-size:13px;color:var(--warn);font-weight:600}
+.need-note svg{width:15px;height:15px;flex:none;margin-top:1px}
+@media (max-width: 899px){
+  .tcol-a .tn-card{background:var(--cell)!important;color:var(--text)!important;box-shadow:var(--shadow)!important}
+  .tcol-a .tn2-k,.tcol-a .tn2-v b{color:var(--text)}
+  .tcol-a .tn2-v,.tcol-a .tn2-plan{color:var(--text2)}
+  .tcol-a .tn2-note,.tcol-a .tn-gh,.tcol-a .tn-unk,.tcol-a .tn-empty,.tcol-a .tn-card .eyebrow,.tcol-a .tn-card .tn-leg{color:var(--text3)}
+  .tcol-a .tn2-bar{background:var(--fill)}
+  .tcol-a .tn-group+.tn-group{border-color:var(--line)}
+  .tcol-a .tn2.over .tn2-v b,.tcol-a .tn2-note em.bad{color:var(--bad)}
+  .tcol-a .tn-warn{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
+}
 </style>
 </body>
 </html>
