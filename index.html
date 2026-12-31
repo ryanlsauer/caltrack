@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-85+hVVpCoajhEGFVcXXFClawSQHv58YpIeb5dgWgbtE=' 'sha256-sB0ENkso5yTuj4YtRZbIhCyUm6wSjrweR0aIiPM7tLM=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-9+NLgKIpnVRiAivrxd57ehPKoAUBrC8f/ZrUsu3z1T4=' 'sha256-p44naDhLwT9lOvAJWZ4Z8hWMhPbwQELfqx71JkoZ6ow=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "7.6";
+const APP_VERSION = "7.7";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1281,6 +1281,7 @@ function unitsFor(f) {
   u.push({ id: "srv", label: f && f.batch ? "Portions" : "Servings" });
   if (num(f.grams) > 0 && f.kind !== "meal") u.push({ id: "g", label: f.wUnit === "ml" ? "mL" : "Grams" });
   if (f.kind !== "meal" && f.pkg && num(f.pkg.servings) > 1) u.push({ id: "pkg", label: "Containers" });
+  { const cp = cupsPer(f); if (cp > 0 && Math.abs(cp - 1) > 0.001) u.splice(1, 0, { id: "cup", label: "Cups" }); }
   return u;
 }
 function toServings(f, qty, unit) {
@@ -1288,24 +1289,27 @@ function toServings(f, qty, unit) {
   if (unit === "g" && num(f.grams) > 0) return qty / num(f.grams);
   if (unit === "pc") { const pi = pieceInfo(f); if (pi) return qty / pi.n; }
   if (unit === "pkg" && f.pkg && num(f.pkg.servings) > 0) return qty * num(f.pkg.servings);
+  if (unit === "cup") { const cp = cupsPer(f); if (cp > 0) return qty / cp; }
   return qty;
 }
 function convertQty(f, qty, from, to) {
   const s = toServings(f, qty, from);
   if (to === "g") return Math.max(1, Math.round(s * num(f.grams)));
   if (to === "pc") { const pi = pieceInfo(f); return Math.max(1, Math.round(s * (pi ? pi.n : 1))); }
+  if (to === "cup") { const cp = cupsPer(f) || 1; return Math.max(0.25, Math.round(s * cp * 4) / 4); }
   if (to === "pkg") { const ps = num(f.pkg && f.pkg.servings) || 1; return Math.max(0.25, Math.round(s / ps * 4) / 4); }
   return Math.max(0.25, Math.round(s * 4) / 4);
 }
-const unitStep = u => u === "g" ? 10 : u === "pc" ? 1 : u === "pkg" ? 0.25 : 0.5;
-const unitMin = u => u === "srv" || u === "pkg" ? 0.25 : 1;
+const unitStep = u => u === "g" ? 10 : u === "pc" ? 1 : u === "pkg" || u === "cup" ? 0.25 : 0.5;
+const unitMin = u => u === "srv" || u === "pkg" || u === "cup" ? 0.25 : 1;
 function unitPresets(f, u) {
   if (u === "g") return [50, 100, 150, 200, 250];
   if (u === "pkg") return [0.25, 0.5, 1, 1.5, 2];
+  if (u === "cup") return [0.25, 0.5, 0.75, 1, 1.5];
   if (u === "pc") { const n = pieceInfo(f).n; return [...new Set([1, Math.max(1, Math.round(n / 2)), n, Math.round(n * 1.5), n * 2])].filter(x => x > 0).sort((a, b) => a - b).slice(0, 5); }
   return [0.5, 1, 1.5, 2, 3];
 }
-function presetLabel(f, u, p) { if (u === "pkg") return p === 1 ? "Whole" : fmtQty(p); if (u === "g") return p + (f.wUnit === "ml" ? " mL" : " g"); if (u === "pc") return String(p); return p === 1 ? "1" : fmtQty(p); }
+function presetLabel(f, u, p) { if (u === "cup") return fmtQty(p); if (u === "pkg") return p === 1 ? "Whole" : fmtQty(p); if (u === "g") return p + (f.wUnit === "ml" ? " mL" : " g"); if (u === "pc") return String(p); return p === 1 ? "1" : fmtQty(p); }
 const PG_FRACS = [[0.25, "¼"], [1 / 3, "⅓"], [0.5, "½"], [2 / 3, "⅔"], [0.75, "¾"]];
 function fracText(x) {
   if (x < 0.18) return "a little less than ¼";
@@ -1330,6 +1334,8 @@ function foodCategory(f) {
   if (/apple|banana|berr|grape|orange|broccoli|spinach|carrot|lettuce|vegetable|veggie|fruit|melon|pineapple|mango|peach|pear|cucumber|tomato|pepper|kiwi/.test(n)) return "produce";
   return "";
 }
+/* Cups in one serving: set on combo recipes, or read from a serving like "1/4 cup" */
+function cupsPer(f) { if (!f || f.kind === "meal") return 0; if (num(f.cupsPer) > 0) return num(f.cupsPer); const v = servingVolumeCups(f); return v > 0 ? v : 0; }
 function servingVolumeCups(f) {
   const m = /^\s*(\d+(?:\.\d+)?|\d+\/\d+|[½¼¾⅓⅔])\s*(cups?|c\b|tbsp|tablespoons?|tsp|teaspoons?)/i.exec(String(f.serving || ""));
   if (!m) return null;
@@ -1361,7 +1367,14 @@ const REFS = {
   produce: [{ g: 150, one: "baseball", many: "baseballs", em: "⚾" }, { g: 75, one: "tennis ball", many: "tennis balls", em: "🎾" }, { g: 150, one: "fist", many: "fists", em: "✊" }],
   liquid: [{ g: 44, one: "shot glass", many: "shot glasses", em: "🥃" }, { g: 240, one: "cup", many: "cups", em: "🥛" }, { g: 350, one: "coffee mug", many: "coffee mugs", em: "☕" }, { g: 500, one: "water bottle", many: "water bottles", em: "🧴" }]
 };
+const REFS_CUP = [{ g: 0.25, one: "golf ball", many: "golf balls", em: "⛳" }, { g: 0.5, one: "tennis ball", many: "tennis balls", em: "🎾" }, { g: 1, one: "baseball", many: "baseballs", em: "⚾" }, { g: 1 / 3, one: "cupped hand", many: "cupped hands", em: "🤲" }, { g: 1 / 16, one: "thumb (1 tbsp)", many: "thumbs (tbsp)", em: "👍" }];
 function portionGuide(f, qty, unit) {
+  if (f && f.kind !== "meal" && unit === "cup") {
+    const [a, b] = bestRefs(num(qty), REFS_CUP), g = num(f.grams) > 0 ? toServings(f, qty, unit) * num(f.grams) : 0;
+    const second = b && b.err < 0.25 && b.one !== a.one ? `, or ${pgPl(b.c, b.one, b.many)}` : "";
+    return { em: a.em, text: pgPl(a.c, a.one, a.many) + second, oz: `${fmtQty(num(qty))} cup${num(qty) > 1 ? "s" : ""}${g ? ` ≈ ${fmt(g)} g` : ""}` };
+  }
+  if (f && f.kind === "recipe" && num(f.cupsPer) > 0 && unit !== "g") return portionGuide(f, toServings(f, qty, unit) * num(f.cupsPer), "cup");
   if (f && f.kind !== "meal" && f.kind !== "recipe") {
     const s = toServings(f, qty, unit), g = num(f.grams) > 0 ? num(f.grams) * s : null, cat0 = foodCategory(f), ml = f.wUnit === "ml" || cat0 === "liquid";
     const cat = /\bdry\b|uncooked/i.test((f.name || "") + " " + (f.serving || "")) && (cat0 === "grain" || !cat0) ? "dry" : ml ? "liquid" : cat0;
@@ -1401,6 +1414,7 @@ function guideLine(f, qty, unit) {
   return `<span class="pg-em">${p.em}</span><span class="pg-t">${p.text ? `About ${esc(p.text)}` : esc(p.oz)}${p.text && p.oz ? `<small>${esc(p.oz)}</small>` : ""}</span>`;
 }
 function unitLine(f, qty, u) {
+  if (u === "cup") { const s = Math.round(toServings(f, qty, "cup") * 100) / 100; return `cup${num(qty) <= 1 ? "" : "s"} · ${fmtQty(s)} ${f.kind === "recipe" ? "portion" : "serving"}${s === 1 ? "" : "s"}`; }
   if (u === "pkg") { const ps = num(f.pkg && f.pkg.servings) || 1; return `container${num(qty) === 1 ? "" : "s"} · ${fmtQty(Math.round(qty * ps * 4) / 4)} servings${f.pkg && f.pkg.size ? ` (${f.pkg.size} each)` : ""}`; }
   const pi = pieceInfo(f), s = f.serving || "serving";
   if (u === "g") return `${f.wUnit === "ml" ? "milliliters" : "grams"}${num(f.grams) ? ` · ${fmtQty(Math.round(qty / num(f.grams) * 100) / 100)} serving${qty === num(f.grams) ? "" : "s"}` : ""}`;
@@ -1447,6 +1461,7 @@ function defaultQty(f) {
   return { qty: f.lastUnit === "srv" && num(f.lastQty) > 0 ? num(f.lastQty) : 1, unit: "srv" };
 }
 function qtyText(f, qty, unit) {
+  if (unit === "cup") return `${fmtQty(qty)} cup${num(qty) > 1 ? "s" : ""}`;
   if (unit === "pkg") return num(qty) === 1 ? "1 whole container" : `${fmtQty(qty)} container${num(qty) > 1 ? "s" : ""}`;
   if (unit === "g") return `${fmt(qty)} ${(f.wUnit || f.wu) === "ml" ? "mL" : "g"}`;
   if (unit === "pc") { const pi = pieceInfo(f) || { one: f.pcOne || "piece", many: f.pcMany || "pieces" }; return `${fmtQty(qty)} ${num(qty) === 1 ? pi.one : pi.many}`; }
@@ -2052,8 +2067,8 @@ function planHTML(d) {
         <button class="btn small block idea-add" data-act="planIdeaAdd">Add to plan <span class="num muted">+${fmt(ic)} cal · ${fmtG(ip)}</span></button></div>`;
     }
   }
-  return `<section class="card planner${evening ? " recap" : ""}"><div class="card-h ph-row"><div><h3>${h3}</h3><p>${esc(sub)}</p></div>${plan.length ? `<button class="chip ph-copy" data-act="planCopy" aria-label="Copy this plan to other days">${IC.copy}Copy</button>` : ""}</div>${body}
-    <div class="plan-btns"><button class="btn small ${plan.length ? "" : "block"}" data-act="openPlan">${IC.plus}Add food to plan</button>${plan.length ? `<button class="btn small" data-act="planClear">Clear plan</button>` : ""}</div></section>`;
+  return `<section class="card planner${evening ? " recap" : ""}"><div class="card-h ph-row"><div><h3>${h3}</h3><p>${esc(sub)}</p></div><div class="ph-btns"><button class="chip ph-add" data-act="openPlan" aria-label="Add food to plan">${IC.plus}Add</button>${plan.length ? `<button class="chip" data-act="planClear">Clear</button>` : ""}</div></div>${body}
+    ${plan.length ? `<div class="plan-btns"><button class="btn small block" data-act="planCopy">${IC.copy}Copy this plan to other days</button></div>` : `<div class="plan-btns"><button class="btn small block" data-act="openPlan">${IC.plus}Add food to plan</button></div>`}</section>`;
 }
 function fridgeList() { return foodsList().filter(f => { const b = batchOf(f); return b && num(b.left) >= 0.25; }).sort((a, b) => String(a.batch.made).localeCompare(String(b.batch.made))); }
 function ageDays(k) { return k ? Math.round((parseKey(todayKey()) - parseKey(k)) / 864e5) : 0; }
@@ -4106,7 +4121,16 @@ function edRecipeHTML() {
     </div>` : ""}
     ${f.kind === "meal" ? "" : `<div class="group" style="margin-top:14px">
       <div class="row"><span class="lbl">Makes</span><input data-in="edYields" inputmode="decimal" value="${esc(f.yields ?? 4)}" class="short"><span class="unit">portions</span></div>
-      ${(() => { const tw = comboWeight(f), ts = comboServings(f); return (tw || ts > 1) ? `<div class="row combo-row"><span class="lbl">${tw ? `Whole batch: about ${fmt(tw)} g` : "Portion helper"}<br><small class="muted">${tw ? "Weigh a portion and enter it to set the portions" : "For mixes like trail mix"}</small></span>${tw ? `<input data-in="edPortionG" inputmode="decimal" placeholder="g per portion" value="${f.portionG ? esc(f.portionG) : ""}" class="short"><span class="unit">g</span>` : ""}</div>${ts > 1 ? `<button class="link combo-sug" data-act="edComboSrv">Use ${fmtQty(Math.round(ts * 2) / 2)} portions, one serving of each ingredient’s size</button>` : ""}` : ""; })()}
+      ${(() => {
+        const tw = comboWeight(f), autoCups = comboCups(f), bc = batchCupsOf(f), ts = comboServings(f);
+        if (!(f.items || []).length) return "";
+        const pu = f.portionUnit || (bc ? "cup" : tw ? "g" : "");
+        return `<div class="batch-box">
+          <div class="bb-head"><span class="eyebrow">Batch size</span><b>${bc ? `About ${fmtQty(bc)} cups` : "How much did you make?"}${tw ? ` <span class="muted">· ${fmt(tw)} g</span>` : ""}</b></div>
+          <div class="row"><span class="lbl">Whole batch<br><small class="muted">${autoCups ? `Worked out from your ingredients. Change it if your bag looks different.` : "Measure or estimate the whole mix"}</small></span><input data-in="edBatchCups" inputmode="decimal" placeholder="${autoCups ? fmtQty(autoCups) : "cups"}" value="${esc(f.batchCups ?? "")}" class="short"><span class="unit">cups</span></div>
+          <div class="row"><span class="lbl">One portion is</span><input data-in="edPortionAmt" inputmode="decimal" placeholder="${pu === "g" ? "40" : "¼"}" value="${esc(f.portionAmt ?? (f.portionG || ""))}" class="short"><select data-ch="edPortionUnit" aria-label="Portion unit"><option value="cup" ${pu === "cup" ? "selected" : ""} ${bc ? "" : "disabled"}>cups</option><option value="g" ${pu === "g" ? "selected" : ""} ${tw ? "" : "disabled"}>g</option></select></div>
+          ${ts > 1 ? `<button class="link combo-sug" data-act="edComboSrv">Or use ${fmtQty(Math.round(ts * 2) / 2)} portions, one serving of each ingredient’s size</button>` : ""}
+          <p class="hint" style="margin:4px 0 0">You can log it in cups, grams, or portions afterward. ¼ cup is about a golf ball.</p></div>`; })()}
       <div class="row"><span class="lbl">Portion name</span><input data-in="edServing" placeholder="1 portion" value="${esc(f.serving || "")}"></div>
     </div>
     ${ED.isNew ? `<p class="hint">After you save, you can put the portions in your fridge if you just cooked it.</p>` : fridgeStatusHTML(f)}`}
@@ -4120,12 +4144,29 @@ function fridgeStatusHTML(f) {
     <p class="hint">${live ? "Logging this recipe takes a portion from your fridge." : "Not in your fridge right now, so logging it just logs a portion."}</p>`;
 }
 /* Combo recipes: total weight and total servings across ingredients */
+/* Portions follow from the batch size and the portion size */
+function recalcPortions() {
+  const f = ED.f, amt = evalNum(f.portionAmt), unit = f.portionUnit || (batchCupsOf(f) ? "cup" : "g");
+  const total = unit === "cup" ? batchCupsOf(f) : comboWeight(f);
+  if (!(amt > 0 && total > 0)) return;
+  f.yields = Math.max(0.25, Math.round(total / amt * 4) / 4);
+  f.serving = unit === "cup" ? `${fmtQty(amt)} cup` : `${fmt(amt)} g`;
+  const y = $("[data-in=edYields]"); if (y) y.value = f.yields;
+  const sv = $("[data-in=edServing]"); if (sv) sv.value = f.serving;
+  edLive();
+}
 function comboWeight(f) {
   const its = f.items || []; if (!its.length) return 0;
   let tot = 0;
   for (const it of its) { const fd = it.foodId && getFood(it.foodId); if (!fd || !(num(fd.grams) > 0)) return 0; tot += toServings(fd, num(it.qty), it.unit || "srv") * num(fd.grams); }
   return Math.round(tot);
 }
+function comboCups(f) {
+  const its = f.items || []; if (!its.length) return 0; let tot = 0;
+  for (const it of its) { const fd = it.foodId && getFood(it.foodId), cp = fd ? cupsPer(fd) : 0; if (!cp) return 0; tot += toServings(fd, num(it.qty), it.unit || "srv") * cp; }
+  return Math.round(tot * 4) / 4;
+}
+const batchCupsOf = f => evalNum(f.batchCups) > 0 ? evalNum(f.batchCups) : comboCups(f);
 function comboServings(f) { return (f.items || []).reduce((a, it) => { const fd = it.foodId && getFood(it.foodId); return a + (fd ? toServings(fd, num(it.qty), it.unit || "srv") : num(it.qty)); }, 0); }
 function edPickListHTML() {
   const q = ED.pickQ.trim().toLowerCase();
@@ -4167,7 +4208,10 @@ function edSave() {
     if (f.kind === "meal") { f.yields = 1; f.serving = "1 meal"; }
     const t = recipeTotals();
     f.yields = t.y; f.cal = r0(t.per.cal); f.pro = r1(t.per.pro);
-    { const tw = comboWeight(f); f.grams = tw > 0 ? r1(tw / t.y) : null; if (!(evalNum(f.portionG) > 0)) delete f.portionG; else f.portionG = r1(evalNum(f.portionG)); }
+    { const tw = comboWeight(f), bc = batchCupsOf(f); f.grams = tw > 0 ? r1(tw / t.y) : null; f.cupsPer = bc > 0 ? Math.round(bc / t.y * 1000) / 1000 : null; if (!f.cupsPer) delete f.cupsPer;
+      if (evalNum(f.batchCups) > 0) f.batchCups = r1(evalNum(f.batchCups)); else delete f.batchCups;
+      if (evalNum(f.portionAmt) > 0) f.portionAmt = r1(evalNum(f.portionAmt)); else delete f.portionAmt;
+      if (!(evalNum(f.portionG) > 0)) delete f.portionG; else f.portionG = r1(evalNum(f.portionG)); }
     NK.forEach(k => { if (hasNut(t.per, k)) f[k] = nutRound(k, t.per[k]); else delete f[k]; }); delete f.nutEst;
     if (f.kind === "recipe") {
       const b = batchOf(f);
@@ -5227,6 +5271,8 @@ const IN = {
   restOn: el => { putSettings({ train: { ...trainSettings(), restOn: el.checked } }); mountedSettingsRefresh(); },
   edComboSrv: () => { if (!ED) return; ED.f.yields = Math.max(1, Math.round(comboServings(ED.f) * 2) / 2); delete ED.f.portionG; renderEd(); },
   edPkg: el => { if (ED) ED.f._pkgIn = el.value; },
+  edBatchCups: el => { if (!ED) return; ED.f.batchCups = el.value; recalcPortions(); },
+  edPortionAmt: el => { if (!ED) return; ED.f.portionAmt = el.value; recalcPortions(); },
   edPortionG: el => { if (!ED) return; ED.f.portionG = el.value; const g = evalNum(el.value), tw = comboWeight(ED.f); if (g > 0 && tw > 0) { ED.f.yields = Math.round(tw / g * 4) / 4; const y = $("[data-in=edYields]"); if (y) y.value = ED.f.yields; edLive(); } },
   edSuggest: el => { if (ED) { if (el.checked) delete ED.f.noSuggest; else ED.f.noSuggest = true; } },
   edNut: el => { if (!ED) return; ED.f[el.dataset.k] = el.value; },
@@ -5275,6 +5321,7 @@ const IN = {
   }
 };
 const CH = {
+  edPortionUnit: el => { if (!ED) return; ED.f.portionUnit = el.value; recalcPortions(); renderEd(); },
   emUnit: el => { const it = EE && EE.items[num(el.dataset.i)], fd = it && it.foodId && getFood(it.foodId); if (!it || !fd) return; const u = el.value; if (u !== (it.unit || "srv")) { it.qty = convertQty(fd, it.qty, it.unit || "srv", u); it.unit = u; } renderEE(); },
   nutGoal: el => { const k = el.dataset.k, v = evalNum(el.value), g = { ...(settings().nutGoals || {}) }; if (el.value.trim() === "") delete g[k]; else if (v > 0 && v < 100000) g[k] = nutRound(k, v); else { el.value = nutGoal(k); return; } putSettings({ nutGoals: g }); },
   waterGoal: el => { const v = r0(evalNum(el.value)); if (v >= 250 && v <= 10000) { putSettings({ waterGoal: v }); mountedSettingsRefresh(); } else el.value = settings().waterGoal; },
@@ -7016,6 +7063,18 @@ header.top h1{background:linear-gradient(180deg,var(--text) 35%,color-mix(in srg
   .fun{grid-template-columns:repeat(2,minmax(0,1fr))}.fun b{font-size:19px}
   .as-row{grid-template-columns:18px 30px minmax(0,1fr) 54px 36px}
 }
+</style>
+<style id="v77">
+.ph-btns{display:flex;gap:6px;flex:none}
+.ph-btns .chip{height:32px;font-size:13px;gap:4px}.ph-btns .chip svg{width:14px;height:14px}
+.ph-add{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important}
+.plan-btns .btn svg{width:15px;height:15px}
+.batch-box{margin-top:14px;padding:14px;border-radius:18px;background:color-mix(in srgb,var(--accent) 6%,var(--cell));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)}
+.bb-head{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.bb-head b{font-size:16.5px}
+.batch-box .row{background:var(--cell);border-radius:14px;margin-top:6px}
+.batch-box .row select{margin-left:6px}
+.btn svg,.chip svg,.link svg{flex:none}
 </style>
 </body>
 </html>
