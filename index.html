@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-bQSewmwOWgTzzhPwZSmvQq6HD2C4Jr6+e7MT/vzkF2Q=' 'sha256-XHAfWkUZcKrEi1rVQ9bsxBIC3sPcg5HEdlD/9rMn+Uo=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-fJyZoe1WCP0TJFIBRgic4zVbg2/YC8XTCuoPJzj0vb0=' 'sha256-drE9JBggfhUT/jqcEkGVurvzpZ7CWGO3PFhFTTHyt7c=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "7.9";
+const APP_VERSION = "8.0";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1856,7 +1856,7 @@ function freshness(f) {
   if (!num(f.lastUsed) && num(f.created) && (Date.now() - num(f.created)) / DAY_MS < 30) return "new";
   return "dormant";
 }
-const needsData = f => !!f && f.kind !== "meal" && nutOn() && (nutMissing(f) || !!f.nutEst);
+const needsData = f => !!f && f.kind !== "meal" && nutOn() && ((nutMissing(f) && !f.nutOk) || !!f.nutEst);
 const missingWords = f => NUTS.filter(n => !hasNut(f, n.k)).map(n => n.word);
 const isStale = f => f.kind !== "meal" && freshness(f) === "dormant";
 /* What time of day you usually eat each food, from your recent log */
@@ -2062,6 +2062,20 @@ function planNutsHTML(d, plan) {
   return `<div class="plan-nuts"><div class="pn-h">${d.date > todayKey() ? "This day’s nutrients, as planned" : "Today’s nutrients with this plan"}<span class="tn-leg"><i class="a"></i>eaten <i class="p"></i>planned</span></div><div class="pn-row">${rows.join("")}</div>
     ${warns.length ? `<div class="pn-warn">${IC.alert || "⚠️"}<span>${warns.map(esc).join(". ")}.</span></div>` : ""}</div>`;
 }
+/* What the plan does to your limits, in plain words, naming the biggest contributor */
+function planWarnHTML(d, plan) {
+  if (!nutOn() || !plan.length) return "";
+  const L = dayNuts(d.entries), Pn = dayNuts(plan), msgs = [];
+  NUTS.filter(n => n.kind === "max").forEach(n => {
+    const a = L[n.k].v, p = Pn[n.k].v, g = nutGoal(n.k); if (!(p > 0) || a + p <= g) return;
+    const top = plan.filter(x => hasNut(x, n.k)).sort((x, y) => num(y[n.k]) - num(x[n.k]))[0];
+    const from = top && num(top[n.k]) >= p * 0.5 ? ` Most of it is from ${esc(top.name)} (${fmtNut(n.k, top[n.k])}).` : "";
+    msgs.push({ over: (a + p - g) / g, html: a > g ? `${esc(n.label === "Sat. fat" ? "Saturated fat" : n.label)} is already over, and this plan adds ${fmtNut(n.k, p)}.${from}` : `This plan puts ${esc(n.word)} at ${fmtNut(n.k, a + p)}, ${fmtNut(n.k, a + p - g)} over your limit.${from}` });
+  });
+  if (!msgs.length) return "";
+  msgs.sort((x, y) => y.over - x.over);
+  return `<div class="plan-warn">${IC.alert}<div>${msgs.slice(0, 2).map(m => `<p>${m.html}</p>`).join("")}${msgs.length > 2 ? `<p class="pw-more">Also over: ${msgs.length - 2} more. Tap your nutrients card for details.</p>` : ""}</div></div>`;
+}
 function planStatBox(label, v, goal, unit, st) {
   return `<div class="ps ${st.cls}"><span>${label} with plan</span><b>${unit ? fmtG(v) : fmt(v)} <small>/ ${unit ? fmtG(goal) : fmt(goal)}</small></b><em>${st.cls === "good" ? IC.check : st.cls === "bad" || st.cls === "warn" ? "!" : ""} ${esc(st.t)}</em></div>`;
 }
@@ -2081,6 +2095,7 @@ function planHTML(d) {
     body += `<div class="plan-list">${plan.map(x => `<div class="plan-item"><span class="em">${esc(x.emoji || "🍽️")}</span><div class="f-main"><div class="f-name">${esc(x.name)}</div><div class="f-sub">${esc(qtyText({ serving: x.srv, pcOne: x.pcOne, pcMany: x.pcMany, wu: x.wu }, x.qty, x.unit))} · ${fmt(x.cal)} cal · <b class="pro">${fmtG(x.pro)}</b></div></div><div class="pi-act">${future ? "" : `<button class="icon-btn ok" data-act="planAte" data-id="${esc(x.id)}" aria-label="I ate ${esc(x.name)}" title="I ate it">${IC.check}</button>`}<button class="icon-btn plain" data-act="planDrop" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)} from plan" title="Remove">${IC.close}</button></div></div>`).join("")}</div>
       <div class="plan-sum num">${planStatBox("Calories", tc, d.goalCal, "", calStatus(d, tc))}${planStatBox("Protein", tp, d.goalPro, " g", tp >= d.goalPro ? { cls: "good", t: tp - d.goalPro >= 1 ? `Covered, +${fmtG(tp - d.goalPro)}` : "Covered" } : { cls: "", t: `${fmtG(d.goalPro - tp)} to go` })}</div>
       <p class="plan-planned num">${future ? "Planned for this day" : `Logged ${fmt(d.cal)} cal · ${fmtG(d.pro)}, planned`} <b>${fmt(pt.cal)} cal · ${fmtG(pt.pro)}</b></p>`;
+      body += planWarnHTML(d, plan);
 
   }
   const showIdea = !(R <= 60 && P <= 4) && !(plan.length && closesC && closesP) && foodsList().filter(f => f.kind !== "meal").length >= 3 && (future ? plan.length > 0 && R - pt.cal <= 1300 : (evening || R <= 1300 || h >= 15 || plan.length));
@@ -2192,20 +2207,20 @@ function openNuts(date) {
 }
 function renderNuts() {
   if (!NS) return; const el = $("#nsBody"); if (!el) return;
-  const d = composeDay(NS.date), t = dayNuts(d.entries);
+  const d = composeDay(NS.date), t = dayNuts(d.entries), plan = d.plan || [], P = plan.length ? dayNuts(plan) : null;
   const missing = d.entries.filter(e => NK.some(k => !hasNut(e, k)));
   const fixable = missing.filter(e => e.foodId && getFood(e.foodId));
   const rows = NUTS.map(n => {
-    const x = t[n.k], g = nutGoal(n.k), st = x.known ? nutStatus(n.k, x.v) : "", pct = x.known ? Math.round(x.v / g * 100) : 0;
+    const x = t[n.k], g = nutGoal(n.k), pv = P && P[n.k].known ? P[n.k].v : 0, st = x.known || pv ? nutStatus(n.k, x.v + pv) : "", pct = x.known ? Math.round(x.v / g * 100) : 0, ppct = Math.max(0, Math.min(100 - Math.min(100, pct), pv / g * 100));
     const word = n.kind === "max" ? "limit" : n.kind === "min" ? "goal" : "daily value";
     const status = !x.known ? "No data yet" : n.kind === "max" ? (x.v > g ? `${fmtNut(n.k, x.v - g)} over your ${word}` : `${fmtNut(n.k, g - x.v)} under your ${word}`) : n.kind === "min" ? (x.v >= g ? "Goal met" : `${fmtNut(n.k, g - x.v)} to go`) : `${pct}% of a ${fmtNut(n.k, g)} daily value`;
-    const top = d.entries.filter(e => hasNut(e, n.k) && num(e[n.k]) > 0).sort((a, b) => num(b[n.k]) - num(a[n.k])).slice(0, 3);
+    const top = d.entries.concat(plan.map(x => ({ ...x, _plan: true }))).filter(e => hasNut(e, n.k) && num(e[n.k]) > 0).sort((a, b) => num(b[n.k]) - num(a[n.k])).slice(0, 3);
     return `<div class="nd ${st}"><div class="nd-top"><b>${n.label}</b><span class="num">${x.known ? fmtNut(n.k, x.v) : "–"} <small>/ ${fmtNut(n.k, g)}</small></span></div>
-      <i class="nd-bar"><i style="width:${Math.min(100, pct)}%"></i></i>
-      <div class="nd-sub"><span>${esc(status)}</span>${x.known && x.known < t.n ? `<span class="muted">from ${x.known} of ${t.n} items</span>` : ""}</div>
-      ${top.length ? `<div class="nd-top3">${top.map(e => `<span>${esc(e.emoji || "🍽️")} ${esc(e.name)} <b class="num">${fmtNut(n.k, e[n.k])}</b></span>`).join("")}</div>` : ""}</div>`;
+      <i class="nd-bar nd-bar2"><i style="width:${Math.min(100, pct)}%"></i><i class="p" style="width:${ppct.toFixed(1)}%"></i></i>
+      <div class="nd-sub"><span>${esc(status)}${pv ? ` · <b>+${fmtNut(n.k, pv)} planned</b>${n.kind === "max" && x.v + pv > g ? `, ${fmtNut(n.k, x.v + pv - g)} over with it` : ""}` : ""}</span>${x.known && x.known < t.n ? `<span class="muted">from ${x.known} of ${t.n} items</span>` : ""}</div>
+      ${top.length ? `<div class="nd-top3">${top.map(e => `<span${e._plan ? ' class="planned"' : ""}>${esc(e.emoji || "🍽️")} ${esc(e.name)}${e._plan ? " (planned)" : ""} <b class="num">${fmtNut(n.k, e[n.k])}</b></span>`).join("")}</div>` : ""}</div>`;
   }).join("");
-  setHTML(el, `<p class="hint center" style="margin:0 0 12px">${NS.date === todayKey() ? "Today" : esc(dateShort(NS.date))} · ${d.n} item${d.n === 1 ? "" : "s"}. Calories, protein, and water stay on your track.</p>
+  setHTML(el, `<p class="hint center" style="margin:0 0 12px">${NS.date === todayKey() ? "Today" : esc(dateShort(NS.date))} · ${d.n} item${d.n === 1 ? "" : "s"}${plan.length ? ` and ${plan.length} planned` : ""}. ${plan.length ? "Lighter bars show what’s planned." : "Calories, protein, and water stay on your track."}</p>
     <div class="nd-list">${rows}</div>
     ${missing.length ? `<div class="list-h">Missing data</div><div class="group">${missing.slice(0, 8).map(e => `<div class="row"><span class="lbl">${esc(e.emoji || "🍽️")} ${esc(e.name)}<br><small class="muted">No ${esc(NUTS.filter(n => !hasNut(e, n.k)).map(n => n.word).join(", "))}</small></span></div>`).join("")}</div>
       ${S.ai && fixable.length ? `<button class="btn block" data-act="nsFill" ${NS.busy ? "disabled" : ""} style="margin-top:10px">${NS.busy ? `<span class="spinner sm"></span>Estimating…` : `${IC.sparkle}Estimate the missing nutrients with AI`}</button><p class="hint">Fills in the library foods behind these entries, then updates them. Quick adds without a library food stay as they are.</p>` : `<p class="hint">Add the numbers to these foods in your Library${S.ai ? "" : ", or add an AI key in Settings to estimate them"}.</p>`}` : ""}
@@ -2454,29 +2469,22 @@ function todayNutsHTML(d) {
   if (!nutOn()) return "";
   const plan = d.plan || [], L = dayNuts(d.entries), Pn = plan.length ? dayNuts(plan) : null, t = todayKey();
   const title = d.date === t ? "Today’s nutrients" : d.date > t ? "Nutrients, as planned" : "Nutrients this day";
-  if (!d.n && !plan.length) return `<section class="card tn-card"><div class="tn-h"><span class="eyebrow">${title}</span></div><p class="tn-empty">Log something and your nutrients show up here.</p></section>`;
-  const unknown = [], warns = [];
-  const row = n => {
+  if (!d.n && !plan.length) return `<section class="card tn-card tn-mini"><div class="tn-h"><span class="eyebrow">${title}</span></div><p class="tn-empty">Log something to see carbs, fat, sodium, and more.</p></section>`;
+  const over = [], near = [];
+  const tiles = NUTS.map(n => {
     const a = L[n.k], p = Pn ? Pn[n.k] : { v: 0, known: 0 }, g = nutGoal(n.k);
-    if (!a.known && !p.known) { unknown.push(n.word); return ""; }
+    if (!a.known && !p.known) return `<div class="tm none"><span>${n.label === "Cholesterol" ? "Chol." : n.label}</span><i class="tm-bar"></i><b>–</b></div>`;
     const tot = a.v + p.v, st = nutStatus(n.k, tot), wa = Math.min(100, a.v / g * 100), wp = Math.max(0, Math.min(100 - wa, p.v / g * 100));
-    let note;
-    if (n.kind === "max") note = tot > g ? `<em class="bad">${fmtNut(n.k, tot - g)} over${a.v <= g && p.v > 0 ? " with your plan" : ""}</em>` : `${fmtNut(n.k, g - tot)} left${p.v > 0 ? " after your plan" : ""}`;
-    else if (n.kind === "min") note = tot >= g ? `<em class="good">Goal met</em>` : `${fmtNut(n.k, g - tot)} to go`;
-    else note = `${Math.round(tot / g * 100)}% of daily value`;
-    if (p.v > 0 && n.kind === "max" && tot > g && a.v <= g) warns.push(`Your plan puts ${n.word} over the limit`);
-    return `<div class="tn2 ${st}"><div class="tn2-top"><span class="tn2-k">${n.label === "Sat. fat" ? "Saturated fat" : n.label}</span><span class="tn2-v num"><b>${fmtNut(n.k, a.v)}</b> of ${fmtNut(n.k, g)}</span></div>
-      <span class="tn2-bar"><i class="a" style="width:${wa.toFixed(1)}%"></i><i class="p" style="width:${wp.toFixed(1)}%"></i></span>
-      <div class="tn2-note">${note}${p.v > 0 ? `<span class="tn2-plan">+${fmtNut(n.k, p.v)} planned</span>` : ""}</div></div>`;
-  };
-  const lim = NUTS.filter(n => n.kind === "max").map(row).join(""), dv = NUTS.filter(n => n.kind !== "max").map(row).join("");
-  return `<section class="card tn-card" data-act="openNuts" role="button" tabindex="0">
-    <div class="tn-h"><span class="eyebrow">${title}</span>${Pn ? `<span class="tn-leg"><i class="a"></i>eaten <i class="p"></i>planned</span>` : ""}</div>
-    ${warns.length ? `<p class="tn-warn">${IC.alert}${esc(warns.join(". "))}.</p>` : ""}
-    ${lim ? `<div class="tn-group"><span class="tn-gh">Stay under</span>${lim}</div>` : ""}
-    ${dv ? `<div class="tn-group"><span class="tn-gh">Daily values</span>${dv}</div>` : ""}
-    ${unknown.length ? `<p class="tn-unk">No data yet: ${esc(unknown.join(", "))}</p>` : ""}
-  </section>`;
+    if (st === "over") over.push(n.word); else if (st === "near" && n.kind === "max") near.push(n.word);
+    return `<div class="tm ${st}"><span>${n.label === "Cholesterol" ? "Chol." : n.label}</span><i class="tm-bar"><i class="a" style="width:${wa.toFixed(0)}%"></i><i class="p" style="width:${wp.toFixed(0)}%"></i></i><b class="num">${Math.round(tot / g * 100)}%</b></div>`;
+  }).join("");
+  const list = w => w.length === 1 ? w[0] : w.slice(0, -1).join(", ") + " and " + w[w.length - 1];
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const status = over.length ? `<p class="tm-status bad">${IC.alert}${esc(cap(list(over)))} ${over.length === 1 ? "is" : "are"} over${Pn ? " with your plan" : ""}</p>`
+    : near.length ? `<p class="tm-status warn">${esc(cap(list(near)))} ${near.length === 1 ? "is" : "are"} getting close</p>`
+    : `<p class="tm-status good">${IC.check}Everything’s on track</p>`;
+  return `<section class="card tn-card tn-mini" data-act="openNuts" role="button" tabindex="0" aria-label="See all nutrients">
+    <div class="tn-h"><span class="eyebrow">${title}</span><span class="tm-more">See all${IC.chevR}</span></div>${status}<div class="tm-grid">${tiles}</div></section>`;
 }
 function nutStripHTML(d) {
   if (!nutOn() || !d.n) return "";
@@ -2553,9 +2561,9 @@ VIEWS.library = {
     <div class="top-actions"><span class="sync-slot"></span><button class="btn small primary" data-act="addNew">${IC.plus}Add</button><button class="icon-btn gear m-only" data-act="nav" data-v="settings" aria-label="Settings"><span data-ic="settings"></span></button></div></header>
     <div class="lib-tools">
       <div class="search">${IC.search}<input id="lSearch" type="search" placeholder="Search foods and places" autocomplete="off" data-in="libSearch" value="${esc(S.lib.q)}"></div>
-      <div class="lib-filters"><div class="seg" id="lFilter"></div>
-        <label class="pick"><span>Place</span><select data-ch="libPlace" id="lPlace" aria-label="Filter by place"></select></label>
-        <label class="pick"><span>Sort</span><select data-ch="libSort" id="lSort" aria-label="Sort"></select></label>
+      <div class="lib-bar"><div class="lib-chips" id="lFilter" role="tablist"></div>
+        <div class="lib-picks"><label class="pick"><span>Place</span><select data-ch="libPlace" id="lPlace" aria-label="Filter by place"></select></label>
+        <label class="pick"><span>Sort</span><select data-ch="libSort" id="lSort" aria-label="Sort"></select></label></div>
       </div>
       <div id="lStale"></div>
     </div>
@@ -4158,7 +4166,7 @@ function edFoodHTML() {
   return `<div class="group">
       <div class="row"><span class="lbl">Serving</span><input data-in="edServing" placeholder="1 cup or 8 nuggets" value="${esc(f.serving || "")}"></div>
       <div class="row"><span class="lbl">Serving weight</span><input data-in="edGrams" inputmode="decimal" placeholder="Optional" value="${f.grams ?? ""}" class="short"><select data-ch="edWUnit" aria-label="Weight unit"><option value="g" ${f.wUnit !== "ml" ? "selected" : ""}>g</option><option value="ml" ${f.wUnit === "ml" ? "selected" : ""}>mL</option></select></div>
-      ${!ED.isNew && needsData(f) && nutMissing(f) ? `<p class="need-note">${IC.alert}Missing: ${esc(missingWords(f).join(", "))}. Add them from the label, or use the buttons under Other nutrients.</p>` : ""}
+      ${!ED.isNew && needsData(f) ? `<div class="need-box"><p class="need-note">${IC.alert}${f.nutEst ? "These nutrients are AI estimates. Check them against the label, then confirm." : `Missing: ${esc(missingWords(f).join(", "))}. Add them from the label, or mark this food complete if the label doesn’t list them.`}</p><div class="need-acts">${f.nutEst ? `<button class="btn small primary" data-act="edNutOk">These look right</button>` : `<button class="btn small" data-act="edNutComplete">Mark as complete</button>`}</div></div>` : ""}
       <div class="row"><span class="lbl">Servings per package<br><small class="muted">Optional. Helps Shop know when you’re running low</small></span><input data-in="edPkg" inputmode="decimal" placeholder="–" value="${f.pkg && num(f.pkg.servings) ? f.pkg.servings : ""}" class="short"></div>
       <div class="row"><span class="lbl">Calories</span><input data-in="edCal" inputmode="decimal" placeholder="0" value="${esc(f.cal ?? "")}"></div>
       <div class="row"><span class="lbl">Protein</span><input data-in="edPro" inputmode="decimal" placeholder="0" value="${esc(f.pro ?? "")}"><span class="unit">g</span></div>
@@ -4307,7 +4315,10 @@ function edSave() {
   const after = ED.afterSave, wasNew = ED.isNew, orig = ED.orig;
   if (f.place) S.lastPlace = f.place;
   closeSheet(topSheet("editor"));
-  if (saved.kind === "food" && NK.some(k => String((orig || {})[k] ?? "") !== String(saved[k] ?? ""))) refreshComposites([saved.id]);
+  if (saved.kind === "food" && NK.some(k => String((orig || {})[k] ?? "") !== String(saved[k] ?? ""))) {
+    refreshComposites([saved.id]);
+    if (saved.nutEst && orig && orig.nutEst) { const g = getFood(saved.id); if (g) { const h = { ...g }; delete h.nutEst; putFood(h); } }
+  }
   if (askCooked) setTimeout(() => openCooked(saved.id), 380);
   else if (wasNew || !propagateFood(saved, orig)) toast(wasNew ? `Saved ${saved.name} to your library` : `Saved ${saved.name}`);
   if (after) after(saved);
@@ -4903,6 +4914,8 @@ Reply with only JSON: {"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"sat
   coachOpen: () => { S.view = "history"; render(); setTimeout(() => { const el = $("#hCoach"); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120); },
   coachDismiss: () => { putSettings({ coachSeen: todayKey() }); render(); },
   edPortionToggle: () => { if (!ED) return; ED.portioning = !(ED.portioning || ED.f.portionAmt); if (!ED.portioning) { delete ED.f.portionAmt; } renderEd(); },
+  edNutOk: () => { if (!ED) return; delete ED.f.nutEst; ED.f.nutOk = true; renderEd(); toast("Marked as checked. Save to keep it."); },
+  edNutComplete: () => { if (!ED) return; ED.f.nutOk = true; renderEd(); toast("Marked complete. Save to keep it."); },
   setJump: el => { const t = document.getElementById(el.dataset.id); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); },
   wsumPrev: () => { S.sumWeek = addDays(S.sumWeek || addDays(weekStartOf(todayKey()), -7), -7); render(); },
   wsumNext: () => { const cur = weekStartOf(todayKey()), n = addDays(S.sumWeek || addDays(cur, -7), 7); S.sumWeek = n > cur ? cur : n; render(); },
@@ -7252,6 +7265,51 @@ header.top h1{letter-spacing:-.012em!important}
   .tcol-a .tn2.over .tn2-v b,.tcol-a .tn2-note em.bad{color:var(--bad)}
   .tcol-a .tn-warn{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
 }
+</style>
+<style id="v80">
+/* compact nutrient overview */
+.tn-mini{padding:14px 16px}
+.tn-mini .tn-h{margin-bottom:6px}
+.tm-more{display:inline-flex;align-items:center;gap:2px;font-size:12px;font-weight:700;color:var(--accent)}
+.tm-more svg{width:13px;height:13px}
+.tm-status{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:13.5px;font-weight:700}
+.tm-status svg{width:15px;height:15px;flex:none}
+.tm-status.good{color:var(--good)}.tm-status.warn{color:var(--warn)}.tm-status.bad{color:var(--bad)}
+.tm-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+.tm{display:flex;flex-direction:column;gap:4px;min-width:0}
+.tm>span{font-size:11px;font-weight:650;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm>b{font-size:12.5px;font-weight:750}
+.tm-bar{display:flex;height:5px;border-radius:999px;background:var(--fill);overflow:hidden}
+.tm-bar i{display:block;height:100%}
+.tm-bar i.a{background:var(--accent)}.tm-bar i.p{background:color-mix(in srgb,var(--accent) 32%,transparent)}
+.tm.met .tm-bar i.a{background:var(--good)}.tm.near .tm-bar i.a{background:var(--warn)}.tm.over .tm-bar i.a{background:var(--bad)}
+.tm.over .tm-bar i.p{background:color-mix(in srgb,var(--bad) 35%,transparent)}
+.tm.over>b{color:var(--bad)}.tm.none{opacity:.5}
+@media (min-width: 900px){
+  .tcol-a .tm>span{color:rgba(255,255,255,.62)}.tcol-a .tm>b{color:#fff}.tcol-a .tm.over>b{color:#FF8A80}
+  .tcol-a .tm-bar{background:rgba(255,255,255,.12)}.tcol-a .tm-more{color:#B9B0FF}
+  .tcol-a .tm-status.good{color:#6EE7A8}.tcol-a .tm-status.bad{color:#FFB4AB}.tcol-a .tm-status.warn{color:#FFD27A}
+}
+.nd-bar2{display:flex}.nd-bar2>i{display:block;height:100%}.nd-bar2>i.p{background:color-mix(in srgb,var(--accent) 30%,transparent)!important}
+.nd-top3 span.planned{opacity:.75;font-style:italic}
+/* planner warning */
+.plan-warn{display:flex;gap:8px;align-items:flex-start;margin:12px 16px 0;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--bad) 9%,var(--cell));color:var(--bad);font-size:13px;line-height:1.4}
+.plan-warn svg{width:16px;height:16px;flex:none;margin-top:1px}
+.plan-warn p{margin:0;font-weight:600}.plan-warn p+p{margin-top:4px}
+.pw-more{font-weight:500!important;opacity:.8}
+/* library filters */
+.lib-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.lib-chips{display:flex;gap:6px;overflow-x:auto;flex:1 1 360px;min-width:0;padding:2px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.lib-chips::-webkit-scrollbar{display:none}
+.lib-chips button{flex:none;height:36px;padding:0 14px;border-radius:999px;border:0;background:var(--fill);color:var(--text);font-size:14px;font-weight:650;white-space:nowrap}
+.lib-chips button.on{background:var(--text);color:var(--bg)}
+.lib-picks{display:flex;gap:8px;flex:0 1 auto}
+.lib-picks .pick{min-width:0}
+@media (max-width: 899px){ .lib-picks{width:100%} .lib-picks .pick{flex:1} }
+/* needs data in the editor */
+.need-box{margin:10px 2px 4px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--warn) 9%,var(--cell))}
+.need-box .need-note{margin:0}
+.need-acts{display:flex;gap:8px;margin-top:8px}
 </style>
 </body>
 </html>
