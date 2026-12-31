@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/AZD5K8MObybgKzqEaxoqYWqGU2mxalGIu/ysYFwPDY=' 'sha256-Tt+MmrTV5uICecNVfHDW02eD34uzAsEeASIVF1wfzbQ=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EjtzOamkvf6o/Y0iiguuurlPaghnG/9GC3I7ZGGIQEc=' 'sha256-K46JChWnpbG/6CsVYBfAhggkVhIKijkX7fEiTLbKtes=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "8.1";
+const APP_VERSION = "8.2";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -518,7 +518,6 @@ const EMOJI_SETS = [
 const EMOJIS = EMOJI_SETS.flatMap(s => s[1].split(" "));
 const PLACE_TYPES = [
   { id: "home", name: "Home", plural: "Home cooking", em: "🏠" },
-  { id: "dining", name: "Dining hall", plural: "Dining halls", em: "🎓" },
   { id: "restaurant", name: "Restaurant", plural: "Restaurants", em: "🍴" },
   { id: "store", name: "Store", plural: "Store bought", em: "🛒" }
 ];
@@ -568,12 +567,13 @@ const STARTER_NUTS = {
 };
 const STARTER_KEYS = ["carb", "fat", "fiber", "sugar", "sod"];
 /* Saturated fat (g) and cholesterol (mg) per serving, standard reference values */
+const STARTER_TR = { "Ground beef 90/10, cooked": 0.6, "Cheddar cheese": 0.3, "Milk, 2%": 0.1 };
 const STARTER_SC = { "Eggs": [1.6, 186], "Egg whites": [0, 0], "Chicken breast, cooked": [1, 85], "Ground beef 90/10, cooked": [4.5, 85], "Salmon, cooked": [2.5, 63], "Tuna, canned in water": [0.3, 50], "Greek yogurt, nonfat plain": [0.2, 12], "Cottage cheese, low-fat": [0.7, 5], "Milk, 2%": [3.1, 20], "Whey protein": [1, 35], "Oats, dry": [0.5, 0], "White rice, cooked": [0.1, 0], "Pasta, cooked": [0.2, 0], "Bread": [0.2, 0], "Peanut butter": [3.3, 0], "Almonds": [0.9, 0], "Banana": [0.1, 0], "Apple": [0, 0], "Avocado": [2.1, 0], "Cheddar cheese": [5.3, 28] };
-const starterNuts = name => { const v = STARTER_NUTS[name], sc = STARTER_SC[name]; return { ...(v ? Object.fromEntries(STARTER_KEYS.map((k, i) => [k, v[i]]).filter(([, x]) => x != null)) : {}), ...(sc ? { sat: sc[0], chol: sc[1] } : {}) }; };
+const starterNuts = name => { const v = STARTER_NUTS[name], sc = STARTER_SC[name]; return { ...(v ? Object.fromEntries(STARTER_KEYS.map((k, i) => [k, v[i]]).filter(([, x]) => x != null)) : {}), ...(sc ? { sat: sc[0], chol: sc[1], trans: STARTER_TR[name] || 0 } : {}) }; };
 /* Fill reference values into matching starter foods that are missing them (runs once per session) */
 function backfillStarterSatChol() {
   const byName = Object.fromEntries(STARTER.map(r => [r[0], r]));
-  foodsList().forEach(f => { const r = byName[f.name], sc = STARTER_SC[f.name]; if (!r || !sc || f.kind !== "food" || f.serving !== r[2] || num(f.cal) !== r[4]) return; if (hasNut(f, "sat") && hasNut(f, "chol")) return; putFood({ ...f, ...(hasNut(f, "sat") ? {} : { sat: sc[0] }), ...(hasNut(f, "chol") ? {} : { chol: sc[1] }) }); });
+  foodsList().forEach(f => { const r = byName[f.name], sc = STARTER_SC[f.name]; if (!r || !sc || f.kind !== "food" || f.serving !== r[2] || num(f.cal) !== r[4]) return; if (hasNut(f, "sat") && hasNut(f, "chol") && hasNut(f, "trans")) return; putFood({ ...f, ...(hasNut(f, "sat") ? {} : { sat: sc[0] }), ...(hasNut(f, "chol") ? {} : { chol: sc[1] }), ...(hasNut(f, "trans") ? {} : { trans: STARTER_TR[f.name] || 0 }) }); });
 }
 function backfillStarterNuts() {
   const byName = Object.fromEntries(STARTER.map(r => [r[0], r]));
@@ -675,7 +675,9 @@ function setGhost(svg, cf, gcf, pf, gpf, on) {
     const el = svg.querySelector(".ghost." + k); if (!el) return;
     const s = clamp(a, 0, 1) * 100, e = clamp(b, 0, 1) * 100;
     if (!on || e - s < 0.4) { el.style.opacity = 0; return; }
-    el.style.strokeDasharray = `0 ${s} ${e - s} 100`; el.style.opacity = 1;
+    const from = el._ge || [s, s], to = [s, e]; el._ge = to;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || (Math.abs(from[0] - to[0]) < 0.2 && Math.abs(from[1] - to[1]) < 0.2)) el.style.strokeDasharray = `0 ${s} ${e - s} 100`;
+    else { const t0 = performance.now(), dur = 900, ease = x => 1 - Math.pow(1 - x, 3); cancelAnimationFrame(el._gr); const step = now => { const k = ease(Math.min(1, (now - t0) / dur)), a = from[0] + (to[0] - from[0]) * k, b = from[1] + (to[1] - from[1]) * k; el.style.strokeDasharray = `0 ${a.toFixed(2)} ${Math.max(0, b - a).toFixed(2)} 100`; if (k < 1) el._gr = requestAnimationFrame(step); }; el._gr = requestAnimationFrame(step); } el.style.opacity = 1;
   });
 }
 function animateTrack(svg, calF, proF, ms = 950, wF) {
@@ -1035,7 +1037,7 @@ function schedulePending() {
   if (S.pend.settings) schedule("settings", writeSettings);
 }
 function placesList() { const s = settings(); return Array.isArray(s.places) ? s.places.filter(p => p && p.name) : []; }
-function placeTypeOf(name) { if (!name) return null; const p = placesList().find(x => x.name.toLowerCase() === String(name).toLowerCase()); return p ? p.type : null; }
+function placeTypeOf(name) { if (!name) return null; const p = placesList().find(x => x.name.toLowerCase() === String(name).toLowerCase()); return p ? (p.type === "dining" ? "restaurant" : p.type) : null; }
 function placeOf(f) { const n = f && f.place; if (!n) return null; return { name: n, type: placeTypeOf(n) || (n === "Home" ? "home" : "restaurant") }; }
 function guessType(name) { const n = String(name || "").toLowerCase(); if (n === "home") return "home"; if (STORES.some(s => s.toLowerCase() === n)) return "store"; if (/hall|dining|bistro|commons|cafeteria/.test(n)) return "dining"; return "restaurant"; }
 function inferPlace(tags) {
@@ -1447,9 +1449,10 @@ const NUTS = [
   { k: "sugar", label: "Sugar", unit: "g", dv: 50, kind: "max", ai: "sugar", word: "sugar" },
   { k: "sod", label: "Sodium", unit: "mg", dv: 2300, kind: "max", ai: "sodium", word: "sodium" },
   { k: "sat", label: "Sat. fat", unit: "g", dv: 20, kind: "max", ai: "saturated_fat", word: "saturated fat" },
-  { k: "chol", label: "Cholesterol", unit: "mg", dv: 300, kind: "max", ai: "cholesterol", word: "cholesterol" }
+  { k: "chol", label: "Cholesterol", unit: "mg", dv: 300, kind: "max", ai: "cholesterol", word: "cholesterol" },
+  { k: "trans", label: "Trans fat", unit: "g", dv: 2, kind: "max", ai: "trans_fat", word: "trans fat" }
 ];
-const NUT_ORDER = ["carb", "fat", "sat", "fiber", "sugar", "sod", "chol"];
+const NUT_ORDER = ["carb", "fat", "sat", "trans", "fiber", "sugar", "sod", "chol"];
 NUTS.sort((a, b) => NUT_ORDER.indexOf(a.k) - NUT_ORDER.indexOf(b.k));
 const isMg = k => (NUTS.find(n => n.k === k) || {}).unit === "mg";
 const NK = NUTS.map(n => n.k);
@@ -1736,7 +1739,7 @@ VIEWS.today = {
   <div class="today-grid">
     <div class="tside">
       <div class="tcol tcol-a">
-        <section class="card hero o1" id="tHero"><span class="hero-tag" id="tTag"></span><div class="hero-ring${waterOn() ? " three" : ""}">${waterOn() ? ringSVG(320, 0, 0, { zero: true, sw: 17.5, gap: 4.5, ratio: 0.7, detail: true, water: 0 }) : ringSVG(320, 0, 0, { zero: true, sw: 22, gap: 6, ratio: 0.656, detail: true })}<div class="hero-center" id="tCenter"><div class="hero-big num" id="tBig">0</div><div class="hero-lbl" id="tLbl"></div><div class="hero-pro" id="tPro"></div></div></div><div class="hero-stats" id="tStats"></div><div class="hero-plan" id="tPlanLine"></div><div class="hero-tools" id="tTools"></div></section>
+        <section class="card hero o1" id="tHero"><span class="hero-tag" id="tTag"></span><div class="hero-ring${waterOn() ? " three" : ""}">${waterOn() ? ringSVG(320, 0, 0, { zero: true, sw: 17.5, gap: 4.5, ratio: 0.7, detail: true, water: 0 }) : ringSVG(320, 0, 0, { zero: true, sw: 22, gap: 6, ratio: 0.656, detail: true })}<div class="hero-center" id="tCenter"><div class="hero-big num" id="tBig">0</div><div class="hero-lbl" id="tLbl"></div><div class="hero-pro" id="tPro"></div></div></div><div class="hero-stats" id="tStats"></div><div class="hero-plan" id="tPlanLine"></div><div class="hero-tools" id="tTools"></div><div id="tHeroNuts"></div></section>
         <div class="o6" id="tWeekSum"></div>
       </div>
       <div class="tcol tcol-c">
@@ -1765,7 +1768,7 @@ VIEWS.today = {
       const wk = addDays(start, i), wd = composeDay(wk), p = parseKey(wk), ev = evalDay(wd);
       const pt = wk >= t ? planTotals(wd) : { n: 0 };
       const cls = ["wd", wk === k ? "on" : "", wk === t ? "today" : "", wk > t ? "future" : "", ev.hit ? "hit" : "", pt.n ? "planned" : ""].join(" ");
-      return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}${wk === t ? ", today" : ""}${ev.hit ? ", goals hit" : ""}${pt.n ? ", planned" : ""}"><span class="l">${wk === t ? "Today" : "SMTWTFS"[p.getDay()]}</span>${ringSVG(40, wd.goalCal ? (wk > t ? pt.cal || 0 : wd.cal) / wd.goalCal : 0, wd.goalPro ? (wk > t ? pt.pro || 0 : wd.pro) / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66, line: true })}${pt.n ? `<i class="pm" aria-hidden="true"></i>` : ""}${ev.hit ? `<i class="wchk" aria-hidden="true">${IC.check}</i>` : ""}<span class="n">${p.getDate()}</span></button>`;
+      return `<button class="${cls}" data-act="pickDay" data-k="${wk}" aria-label="${dateShort(wk)}${wk === t ? ", today" : ""}${ev.hit ? ", goals hit" : ""}${pt.n ? ", planned" : ""}"><span class="l">${wk === t ? "Today" : "SMTWTFS"[p.getDay()]}</span><span class="wd-ring">${ringSVG(40, wd.goalCal ? (wk > t ? pt.cal || 0 : wd.cal) / wd.goalCal : 0, wd.goalPro ? (wk > t ? pt.pro || 0 : wd.pro) / wd.goalPro : 0, { sw: 4.6, gap: 1.6, ratio: 0.66, line: true })}${ev.hit ? `<i class="wchk2" aria-hidden="true">${IC.check}</i>` : ""}</span><span class="n">${p.getDate()}</span><i class="pm2${pt.n ? " on" : ""}" aria-hidden="true"></i></button>`;
     }).join(""));
     setHTML($("#tPast"), future ? `<div class="past-bar plan-bar"><span class="pb-ic">${IC.calendar || IC.clock}</span><div class="pb-txt"><b>Planning ${esc(dateShort(k))}</b><span>Add foods to this day’s plan. Nothing is logged until the day comes.</span></div><div class="pb-btns"><button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : past ? `<div class="past-bar"><span class="pb-ic">${IC.clock}</span><div class="pb-txt"><b>You’re viewing ${esc(dateShort(k))}</b><span>Anything you log now goes to this day, not today.</span></div><div class="pb-btns">${d.n ? `<button class="btn small" data-act="copyDay">Copy ${d.n} item${d.n === 1 ? "" : "s"} to today</button>` : ""}<button class="btn small primary" data-act="goToday">Back to today</button></div></div>` : "");
     setHTML($("#tTag"), past || future ? esc(dateShort(k)) : "");
@@ -1822,7 +1825,7 @@ VIEWS.today = {
     setHTML($("#tPlan"), planHTML(d));
 
     setHTML($("#tLog"), logHTML(d, k));
-    setHTML($("#tWeekSum"), todayNutsHTML({ ...d, plan: composeDay(k).plan || [] }));
+    { const nh = todayNutsHTML({ ...d, plan: composeDay(k).plan || [] }); setHTML($("#tWeekSum"), isDesk() ? nh : ""); setHTML($("#tHeroNuts"), isDesk() ? "" : nh); }
 
     const cq = $("#cmdQ"); if (cq) cq.placeholder = past ? `Log to ${dateShort(k)}…` : "Type a food to log it";
     if (k === t && S.ready) {
@@ -1889,19 +1892,20 @@ function portionOptions(f, maxCal) {
 function unitModel(f) {
   const pi = pieceInfo(f), b = batchOf(f);
   if (b && num(b.left) >= 1) return { unit: "srv", per: 1, step: 1, max: Math.min(2, num(b.left)) };
-  if (pi) return { unit: "pc", per: 1 / pi.n, step: 1, max: pi.n * 3 };
-  if (num(f.grams) > 0 && (f.lastUnit === "g" || /^\s*\d+(\.\d+)?\s*(g|ml)\s*$/i.test(String(f.serving || "")))) return { unit: "g", per: 1 / num(f.grams), step: 10, max: Math.round(num(f.grams) * 4) };
+  if (pi) return { unit: "pc", per: 1 / pi.n, step: 1, max: pi.n * 4 };
+  if (num(f.grams) > 0 && (f.lastUnit === "g" || /^\s*\d+(\.\d+)?\s*(g|ml)\s*$/i.test(String(f.serving || "")))) return { unit: "g", per: 1 / num(f.grams), step: 10, max: Math.round(num(f.grams) * 5) };
   const sv = String(f.serving || "");
   const countable = /^\s*1\s+\S/.test(sv) && !/^\s*1\s+(cups?|c|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|g|grams?|ml|scoops?|servings?|portions?|handfuls?|lbs?|pounds?)\b/i.test(sv);
-  if (countable) return { unit: "srv", per: 1, step: 1, max: num(f.cal) < 150 ? 6 : 3 };
-  return { unit: "srv", per: 1, step: num(f.cal) > 400 ? 0.5 : 0.25, max: num(f.cal) < 150 ? 5 : 3 };
+  if (countable) return { unit: "srv", per: 1, step: 1, max: num(f.cal) < 150 ? 8 : 4 };
+  return { unit: "srv", per: 1, step: num(f.cal) > 400 ? 0.5 : 0.25, max: num(f.cal) < 150 ? 6 : 4 };
 }
-function plansFor(d, defer) {
-  const seen = sugSeen(), hourNow = new Date().getHours();
+function plansFor(d, defer, opts) {
+  opts = opts || {}; const dayMode = !!opts.day, gapCal = d.goalCal - d.cal, maxItems = opts.maxItems || (gapCal > 1100 ? 6 : gapCal > 700 ? 5 : 4);
+  const seen = opts.round != null ? { ...sugSeen(), round: opts.round, sigs: [] } : sugSeen(), hourNow = new Date().getHours();
   const foods = foodsList().filter(f => f.kind !== "meal" && num(f.cal) > 0 && !f.noSuggest);
   const key = [d.date, r0(d.cal), r0(d.pro), d.goalCal, d.goalPro, d.calMode, foods.length, foods.reduce((a, f) => a + num(f.updated) % 100000, 0), seen.round || 0, hourNow].join("|");
-  if (planMemo.key === key) return planMemo.plans;
-  if (defer) { if (plansFor.pending !== key) { plansFor.pending = key; setTimeout(() => { try { plansFor(d); } catch (e) { console.error(e); } plansFor.pending = null; render(); }, 40); } return null; }
+  if (!dayMode && planMemo.key === key) return planMemo.plans;
+  if (defer && !dayMode) { if (plansFor.pending !== key) { plansFor.pending = key; setTimeout(() => { try { plansFor(d); } catch (e) { console.error(e); } plansFor.pending = null; render(); }, 40); } return null; }
   const R = d.goalCal - d.cal, P = Math.max(0, d.goalPro - d.pro), mode = d.calMode;
   if (R <= 30 && P <= 2) { planMemo = { key, plans: [] }; return []; }
   // when calories are already covered but protein isn't, look for lean, protein-dense options
@@ -1929,9 +1933,13 @@ function plansFor(d, defer) {
     const fits = calMiss <= 0.5 && proMiss <= 0.5;
     // limits: any overage this idea causes (beyond what's already over) is heavily penalized
     let limitPen = 0, limitsOk = true;
-    LIMS.forEach(k => { let add = 0; items.forEach(x => { add += x.q * x.c.m.per * x.c.nut[k]; }); const lim = nutGoal(k), before = baseN[k], after = before + add, extra = Math.max(0, after - lim) - Math.max(0, before - lim); if (extra > (before > lim ? lim * 0.05 : 0.5)) { limitsOk = false; limitPen += extra / lim * 900; } else if (after > lim * 0.9) limitPen += (after - lim * 0.9) / lim * 120; });
+    LIMS.forEach(k => { let add = 0; items.forEach(x => { add += x.q * x.c.m.per * x.c.nut[k]; }); const lim = nutGoal(k), before = baseN[k], after = before + add, extra = Math.max(0, after - lim) - Math.max(0, before - lim); if (extra > (before > lim ? lim * 0.05 : lim * 0.005)) { limitsOk = false; limitPen += 400 + extra / lim * 3000; } else if (after > lim * 0.9) limitPen += (after - lim * 0.9) / lim * 120; });
     let s = calMiss * 1.2 + proMiss * 14 + items.length * 18 - pref * 6 + real * 10 + (proOnly ? cal * 0.25 : Math.abs(cal - tgt) * 0.05);
     s += limitPen;
+    // daily values: gently discourage going far past them; reward fiber
+    NUTS.filter(n => n.kind !== "max").forEach(n => { let add = 0; items.forEach(x => { add += x.q * x.c.m.per * x.c.nut[n.k]; }); const g = nutGoal(n.k), after = baseN[n.k] + add; if (n.kind === "min") s -= Math.min(add, Math.max(0, g - baseN[n.k])) / g * 25; else if (after > g * 1.15) s += (after - g * 1.15) / g * 60; });
+    items.forEach(x => { const sv = x.q * x.c.m.per; s += Math.max(0, sv - 1.5) * 90 + Math.max(0, sv - 2) * 300 + Math.max(0, sv - 3) * 900; });
+    if (dayMode) s += Math.max(0, 4 - items.length) * 70;
     return { items, cal, pro, sd, fits, limitsOk, s };
   };
   const out = [];
@@ -1952,7 +1960,25 @@ function plansFor(d, defer) {
       }
     }
   }
-  out.sort((x, y) => ((y.fits && y.limitsOk) - (x.fits && x.limitsOk)) || (y.limitsOk - x.limitsOk) || (y.fits - x.fits) || (x.s - y.s));
+  const rank = (x, y) => ((y.fits && y.limitsOk) - (x.fits && x.limitsOk)) || (y.limitsOk - x.limitsOk) || (y.fits - x.fits) || (x.s - y.s);
+  out.sort(rank);
+  // Local search: from the best starting points, nudge amounts, add, drop, and swap foods until nothing improves
+  { const addPool = pool.slice(0, 16), seeds = [], ss = new Set();
+    for (const r of out) { const g = r.items.map(x => x.c.f.id).sort().join(","); if (ss.has(g)) continue; ss.add(g); seeds.push(r); if (seeds.length >= (dayMode ? 30 : 22)) break; }
+    if (dayMode && !seeds.length) seeds.push(evalItems([{ c: pool[0], q: pool[0].m.step }]));
+    const snapQ = (c, q) => Math.max(c.m.step, Math.min(c.m.max, Math.round(q / c.m.step) * c.m.step));
+    const neighbors = items => {
+      const out2 = [], ids = new Set(items.map(x => x.c.f.id));
+      items.forEach((x, i) => {
+        [x.q + x.c.m.step, x.q - x.c.m.step, x.q + x.c.m.step * 2, x.q - x.c.m.step * 2].forEach(q => { if (q > 0 && q <= x.c.m.max) out2.push(items.map((y, j) => j === i ? { c: y.c, q } : y)); });
+        if (items.length > 1) out2.push(items.filter((_, j) => j !== i));
+        for (let k = 0; k < 6; k++) { const c2 = pool[Math.floor(rnd() * pool.length)]; if (!c2 || ids.has(c2.f.id)) continue; const q2 = snapQ(c2, x.q * x.c.m.per * x.c.cal / Math.max(1, c2.cal) / c2.m.per); out2.push(items.map((y, j) => j === i ? { c: c2, q: q2 } : y)); }
+      });
+      if (items.length < maxItems) addPool.forEach(c2 => { if (!ids.has(c2.f.id)) out2.push(items.concat([{ c: c2, q: snapQ(c2, c2.m.step * (c2.m.unit === "g" ? 6 : 1)) }])); });
+      return out2;
+    };
+    seeds.forEach(sd => { let cur = sd; for (let it = 0; it < (dayMode ? 60 : 30); it++) { let best = cur; for (const cand of neighbors(cur.items)) { const r = evalItems(cand); if (rank(r, best) < 0) best = r; } if (best === cur) break; cur = best; } out.push(cur); });
+    out.sort(rank); }
   const plans = [], sigs = new Set(), shown = new Set(seen.sigs || []);
   for (const r of out) {
     const sig = r.items.map(x => x.c.f.id + ":" + x.q).sort().join(","), setSig = r.items.map(x => x.c.f.id).sort().join(",");
@@ -1962,6 +1988,7 @@ function plansFor(d, defer) {
     if (plans.length >= 80) break;
   }
   plans.sort((x, y) => (x.seen - y.seen) || ((y.fits && y.limitsOk) - (x.fits && x.limitsOk)) || (y.limitsOk - x.limitsOk) || (y.fits - x.fits) || (x.s - y.s));
+  if (dayMode) return plans;
   planMemo = { key, plans };
   return plans;
 }
@@ -2081,6 +2108,42 @@ function planWarnHTML(d, plan) {
   msgs.sort((x, y) => y.over - x.over);
   return `<div class="plan-warn">${IC.alert}<div>${msgs.slice(0, 2).map(m => `<p>${m.html}</p>`).join("")}${msgs.length > 2 ? `<p class="pw-more">Also over: ${msgs.length - 2} more. Tap your nutrients card for details.</p>` : ""}</div></div>`;
 }
+/* Build a complete day (or the rest of today) that meets goals and stays within limits */
+let DB = null;
+function mealOf(f, cal) {
+  const u = usualHours()[f.id];
+  const h = u && u.hrs.length ? u.hrs.reduce((a, x) => a + x, 0) / u.hrs.length : null;
+  if (h != null) return h < 11 ? "Breakfast" : h < 16 ? "Lunch" : h < 21 ? "Dinner" : "Snack";
+  const n = String(f.name || "").toLowerCase();
+  if (/egg|oat|cereal|granola|yogurt|bagel|toast|pancake|waffle|coffee|banana|berr|muffin/.test(n)) return "Breakfast";
+  if ((cal ?? num(f.cal)) < 200) return "Snack";
+  return null;
+}
+function openDayBuilder(date) { DB = { date: date || planDate(), round: 0 }; openSheet({ id: "daybuild", cls: "tall", html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Build my day</h2><span></span></div></div><div class="sheet-body" id="dbBody"></div>` }); renderDayBuilder(); }
+function renderDayBuilder() {
+  const el = $("#dbBody"); if (!el || !DB) return;
+  const d = composeDay(DB.date), pt = planTotals(d), args = { ...d, cal: d.cal + pt.cal, pro: d.pro + pt.pro };
+  const left = d.goalCal - args.cal, isToday = DB.date === todayKey();
+  if (left < 60 && d.goalPro - args.pro < 3) { setHTML(el, `<p class="hint center">Your ${isToday ? "day" : "plan"} already meets your goals.</p>`); return; }
+  setHTML(el, `<div class="db-wait"><span class="spinner"></span>Building a day that hits your goals and stays within your limits…</div>`);
+  setTimeout(() => {
+    const plans = plansFor(args, false, { day: true, maxItems: 9, round: DB.round }); const p = plans[0];
+    if (!p) { setHTML(el, `<p class="hint center">Not enough foods in your library to build a day yet.</p>`); return; }
+    DB.plan = p;
+    const groups = {}; let flip = 0;
+    p.items.slice().sort((a, b) => b.cal - a.cal).forEach(x => { const m = mealOf(x.f, x.cal) || (flip++ % 2 === 0 ? "Dinner" : "Lunch"); (groups[m] ||= []).push(x); });
+    const order = ["Breakfast", "Lunch", "Dinner", "Snack"], tot = { cal: args.cal + p.cal, pro: args.pro + p.pro };
+    const base = dayNuts(d.entries.concat(d.plan || [])), added = {}; NK.forEach(k => { added[k] = p.items.reduce((a, x) => a + (hasNut(x.f, k) ? toServings(x.f, x.qty, x.unit) * num(x.f[k]) : 0), 0); });
+    const checks = [[p.fits || Math.abs(tot.cal - d.goalCal) < d.goalCal * 0.05, `Calories: ${fmt(tot.cal)} of ${fmt(d.goalCal)}`], [tot.pro >= d.goalPro - 2, `Protein: ${fmtG(tot.pro)} of ${fmtG(d.goalPro)}`],
+      ...(nutOn() ? NUTS.filter(n => n.kind === "max").map(n => { const v = base[n.k].v + added[n.k], g = nutGoal(n.k); return [v <= g, `${n.label === "Sat. fat" ? "Saturated fat" : n.label}: ${fmtNut(n.k, v)} of ${fmtNut(n.k, g)} limit`]; }) : [])];
+    setHTML(el, `<p class="hint" style="margin-top:0">${isToday ? "For the rest of today" : "For " + esc(dateShort(DB.date))}${pt.n ? ", on top of what’s already planned" : ""}. Built from your library, favoring foods you eat at these times.</p>
+      ${order.filter(m => groups[m]).map(m => `<div class="list-h">${m}</div><div class="group">${groups[m].map(x => `<div class="row db-row"><span class="em">${esc(x.f.emoji || "🍽️")}</span><span class="lbl">${esc(x.f.name)}<br><small class="muted">${esc(qtyText(x.f, x.qty, x.unit))}</small></span><span class="num db-v">${fmt(x.cal)} cal<br><b class="pro">${fmtG(x.pro)}</b></span></div>`).join("")}</div>`).join("")}
+      <div class="db-checks">${checks.map(([ok, t]) => `<div class="${ok ? "ok" : "no"}">${ok ? IC.check : IC.alert}<span>${esc(t)}</span></div>`).join("")}</div>
+      <button class="btn primary block" data-act="dbUse">${IC.plus}Add these to ${isToday ? "today’s" : "the"} plan</button>
+      <button class="btn block" data-act="dbAnother" style="margin-top:8px">${IC.sparkle}Show me another day</button>`);
+    paintIcons(el);
+  }, 30);
+}
 function planStatBox(label, v, goal, unit, st) {
   return `<div class="ps ${st.cls}"><span>${label} with plan</span><b>${unit ? fmtG(v) : fmt(v)} <small>/ ${unit ? fmtG(goal) : fmt(goal)}</small></b><em>${st.cls === "good" ? IC.check : st.cls === "bad" || st.cls === "warn" ? "!" : ""} ${esc(st.t)}</em></div>`;
 }
@@ -2115,7 +2178,7 @@ function planHTML(d) {
         <button class="btn small block idea-add" data-act="planIdeaAdd">Add to plan <span class="num muted">+${fmt(ic)} cal · ${fmtG(ip)}</span></button></div>`;
     }
   }
-  return `<section class="card planner${evening ? " recap" : ""}"><div class="card-h ph-row"><div><h3>${h3}</h3><p>${esc(sub)}</p></div><div class="ph-btns"><button class="chip ph-add" data-act="openPlan" aria-label="Add food to plan">${IC.plus}Add</button>${plan.length ? `<button class="chip" data-act="planClear">Clear</button>` : ""}</div></div>${body}
+  return `<section class="card planner${evening ? " recap" : ""}"><div class="card-h ph-row"><div><h3>${h3}</h3><p>${esc(sub)}</p></div><div class="ph-btns"><button class="chip ph-build" data-act="buildDay" aria-label="Build my day">${IC.sparkle}Build${plan.length || d.n ? " the rest" : " my day"}</button><button class="chip ph-add" data-act="openPlan" aria-label="Add food to plan">${IC.plus}Add</button>${plan.length ? `<button class="chip" data-act="planClear">Clear</button>` : ""}</div></div>${body}
     ${plan.length ? `<div class="plan-btns"><button class="btn small block" data-act="planCopy">${IC.copy}Copy this plan to other days</button></div>` : `<div class="plan-btns"><button class="btn small block" data-act="openPlan">${IC.plus}Add food to plan</button></div>`}</section>`;
 }
 function fridgeList() { return foodsList().filter(f => { const b = batchOf(f); return b && num(b.left) >= 0.25; }).sort((a, b) => String(a.batch.made).localeCompare(String(b.batch.made))); }
@@ -2240,7 +2303,7 @@ async function aiFillNutrients(foods, onProgress) {
     const list = batch.map((f, j) => `${j}. ${f.name} | serving: ${f.serving || "1 serving"}${num(f.grams) ? ` (${f.grams} ${f.wUnit === "ml" ? "mL" : "g"})` : ""} | ${r0(f.cal)} cal, ${r1(f.pro)} g protein`).join("\n");
     const out = await aiJSON(`Estimate typical nutrition for ONE serving of each food below. Keep each estimate consistent with the calories and protein given. Use published nutrition for brand or restaurant items when you know it.
 ${list}
-Reply with only JSON: {"items":[{"i":0,"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"saturated_fat":4,"cholesterol":60}]}
+Reply with only JSON: {"items":[{"i":0,"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"saturated_fat":4,"trans_fat":0,"cholesterol":60}]}
 Grams for carbs, fat, fiber, and sugar; milligrams for sodium. One entry per food, in the same order.`, []);
     const arr = Array.isArray(out && out.items) ? out.items : [];
     arr.forEach(x => {
@@ -2478,10 +2541,10 @@ function todayNutsHTML(d) {
   const over = [], near = [];
   const tiles = NUTS.map(n => {
     const a = L[n.k], p = Pn ? Pn[n.k] : { v: 0, known: 0 }, g = nutGoal(n.k);
-    if (!a.known && !p.known) return `<div class="tm none"><span>${n.label === "Cholesterol" ? "Chol." : n.label}</span><i class="tm-bar"></i><b>–</b></div>`;
+    if (!a.known && !p.known) return `<div class="tm none"><span>${{ Cholesterol: "Chol.", "Trans fat": "Trans" }[n.label] || n.label}</span><i class="tm-bar"></i><b>–</b></div>`;
     const tot = a.v + p.v, st = nutStatus(n.k, tot), wa = Math.min(100, a.v / g * 100), wp = Math.max(0, Math.min(100 - wa, p.v / g * 100));
     if (st === "over") over.push(n.word); else if (st === "near" && n.kind === "max") near.push(n.word);
-    return `<div class="tm ${st}"><span>${n.label === "Cholesterol" ? "Chol." : n.label}</span><i class="tm-bar"><i class="a" style="width:${wa.toFixed(0)}%"></i><i class="p" style="width:${wp.toFixed(0)}%"></i></i><b class="num">${Math.round(tot / g * 100)}%</b></div>`;
+    return `<div class="tm ${st}"><span>${{ Cholesterol: "Chol.", "Trans fat": "Trans" }[n.label] || n.label}</span><i class="tm-bar"><i class="a" style="width:${wa.toFixed(0)}%"></i><i class="p" style="width:${wp.toFixed(0)}%"></i></i><b class="num">${Math.round(tot / g * 100)}%</b></div>`;
   }).join("");
   const list = w => w.length === 1 ? w[0] : w.slice(0, -1).join(", ") + " and " + w[w.length - 1];
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -2956,8 +3019,10 @@ function macroHTML(H) {
   const kc = [P * 4, C * 4, F * 9], tot = kc.reduce((a, b) => a + b, 0), cols = ["var(--pro)", "#FFB020", "#7E6BFF"], names = ["Protein", "Carbs", "Fat"], grams = [P, C, F];
   let acc = 0; const r = 42, c = 2 * Math.PI * r;
   const arcs = kc.map((v, i) => { const f = v / tot, s = `<circle cx="55" cy="55" r="${r}" class="donut" style="stroke:${cols[i]};stroke-dasharray:${(c * f).toFixed(2)} ${c.toFixed(2)};stroke-dashoffset:${(-c * acc).toFixed(2)}"/>`; acc += f; return s; }).join("");
-  return `<div class="macro"><svg viewBox="0 0 110 110" class="donut-svg" aria-hidden="true"><circle cx="55" cy="55" r="${r}" class="donut-track"/>${arcs}<text x="55" y="52" text-anchor="middle" class="dn-big">${fmt(tot)}</text><text x="55" y="66" text-anchor="middle" class="dn-sm">cal / day</text></svg>
-    <div class="macro-leg">${names.map((nm, i) => `<div><i style="background:${cols[i]}"></i><span>${nm}</span><b class="num">${Math.round(kc[i] / tot * 100)}%</b><small class="num">${fmt(grams[i])} g</small></div>`).join("")}</div></div>
+  const AMDR = [[10, 35], [45, 65], [20, 35]], pc = kc.map(v => v / tot * 100);
+  const ranges = `<div class="amdr">${names.map((nm, i) => { const [a, b] = AMDR[i], p = pc[i], st = p < a ? "low" : p > b ? "high" : "ok"; return `<div class="am-row"><span class="am-k">${nm}</span><span class="am-track"><i class="am-band" style="left:${a}%;width:${b - a}%"></i><i class="am-dot ${st}" style="left:${Math.min(100, p).toFixed(1)}%;background:${cols[i]}"></i></span><span class="am-st ${st}">${st === "ok" ? "In range" : st === "low" ? "Below range" : "Above range"}</span></div>`; }).join("")}<p class="hint" style="margin:6px 0 0">Shaded bands are the recommended ranges: protein 10 to 35%, carbs 45 to 65%, fat 20 to 35% of calories.</p></div>`;
+  return `<div class="macro-wrap"><div class="macro"><svg viewBox="0 0 110 110" class="donut-svg" aria-hidden="true"><circle cx="55" cy="55" r="${r}" class="donut-track"/>${arcs}<text x="55" y="52" text-anchor="middle" class="dn-big">${fmt(tot)}</text><text x="55" y="66" text-anchor="middle" class="dn-sm">cal / day</text></svg>
+    <div class="macro-leg">${names.map((nm, i) => `<div><i style="background:${cols[i]}"></i><span>${nm}</span><b class="num">${Math.round(kc[i] / tot * 100)}%</b><small class="num">${fmt(grams[i])} g</small></div>`).join("")}</div></div>${ranges}</div>
     <p class="hint">From ${rs.length} logged days with carb and fat data.</p>`;
 }
 function gridHTML() {
@@ -3040,7 +3105,7 @@ VIEWS.history = {
       <section class="card macro-card" id="hMacro"></section>
       <section class="card lb-card" id="hLb"></section>
       <section class="card grid-card hist-wide" id="hGrid"></section>
-      <section class="card ach-card hist-wide" id="hAch"></section>
+
       <section class="card rec-card hist-wide" id="hRec"></section>
       <section class="card chart-card hist-wide" id="hWeight"></section>
       <section class="card coach-wrap hist-wide" id="hCoach"></section>
@@ -3102,7 +3167,7 @@ VIEWS.history = {
     setHTML($("#hCmp"), compareHTML());
     setHTML($("#hWorks"), worksHTML(N));
     setHTML($("#hLb"), leaderHTML(N));
-    setHTML($("#hAch"), achievementsHTML());
+
     // top protein sources over the chosen range, grouped by food (renamed foods and older entries of the same food count together)
     const agg = {}, byName = {}; let proTotal = 0;
     foodsList().forEach(f => { byName[f.name.trim().toLowerCase()] = f; });
@@ -3183,9 +3248,13 @@ function shopModel() {
   const st = shopState(), agg = {}, t = todayKey();
   for (let i = 0; i < st.range; i++) { const k = addDays(t, i); composeDay(k).plan.forEach(it => expandForShop(it, k, agg)); }
   const planned = Object.values(agg), fridge = planned.filter(a => a.fridge), fromPlan = planned.filter(a => !a.fridge);
-  const manual = st.items.map(m => ({ key: "m:" + m.id, manual: true, id: m.id, servings: num(m.servings) || null, auto: !!m.auto, foodId: m.foodId || null, name: m.name, emoji: m.emoji || (m.foodId && getFood(m.foodId) ? getFood(m.foodId).emoji : guessEmoji(m.name)), qtyText: m.qty || "", days: new Set() }));
-  const all = fromPlan.concat(manual).map(a => ({ ...a, aisle: aisleOf(a.name, a.foodId ? getFood(a.foodId) : null), checked: !!st.checked[a.key], amount: a.manual ? a.qtyText : shopAmount(a) }));
-  return { st, all, fridge };
+  const manual = st.items.map(m => ({ key: "m:" + m.id, manual: true, why: m.auto ? "Suggested" : "Added by you", src: m.auto ? "sug" : "you", id: m.id, servings: num(m.servings) || null, auto: !!m.auto, foodId: m.foodId || null, name: m.name, emoji: m.emoji || (m.foodId && getFood(m.foodId) ? getFood(m.foodId).emoji : guessEmoji(m.name)), qtyText: m.qty || "", days: new Set() }));
+  const dayName = k => k === todayKey() ? "today" : parseKey(k).toLocaleDateString("en-US", { weekday: "short" });
+  let all = fromPlan.map(a => ({ ...a, why: "For " + [...a.days].sort().map(dayName).join(", "), src: "plan" })).concat(manual).map(a => ({ ...a, aisle: aisleOf(a.name, a.foodId ? getFood(a.foodId) : null), checked: !!st.checked[a.key], amount: a.manual ? a.qtyText : shopAmount(a) }));
+  const inList = new Set(all.map(x => x.foodId).filter(Boolean));
+  restockSuggestions(st.range, inList).forEach(x => all.push({ key: "r:" + x.f.id, suggest: true, foodId: x.f.id, name: x.f.name, emoji: x.f.emoji, days: new Set(), aisle: aisleOf(x.f.name, x.f), checked: !!st.checked["r:" + x.f.id], amount: x.amount, servings: x.servings, why: x.kind === "low" ? "Running low" : "You buy this regularly", whyLong: x.reason, src: x.kind === "low" ? "low" : "reg" }));
+  const recent = foodsList().filter(f => f.stock && f.stock.at && Date.now() - f.stock.at < 3 * DAY_MS && !all.some(x => x.foodId === f.id)).map(f => f.name);
+  return { st, all, fridge, recent };
 }
 function shopText() {
   const { all } = shopModel(), lines = [];
@@ -3249,44 +3318,39 @@ VIEWS.shop = {
   mount: () => `<header class="top"><div><span class="eyebrow">Groceries</span><h1>Shop</h1><p class="sub" id="shSub"></p></div><div class="top-actions"><span class="sync-slot"></span><button class="icon-btn gear m-only" data-act="nav" data-v="settings" aria-label="Settings"><span data-ic="settings"></span></button></div></header>
     <div class="shop-grid">
       <section class="card shop-list" id="shList"></section>
-      <div class="shop-side"><section class="card shop-add" id="shAdd"></section><section class="card shop-tools" id="shTools"></section></div>
+      <div class="shop-side"><section class="card shop-tools" id="shTools"></section></div>
     </div>`,
   update: () => {
-    const { st, all, fridge } = shopModel(), left = all.filter(x => !x.checked), done = all.filter(x => x.checked);
-    const planDays = Array.from({ length: st.range }, (_, i) => addDays(todayKey(), i)).map(k => ({ k, n: composeDay(k).plan.length })).filter(x => x.n);
-    setHTML($("#shSub"), all.length ? `${left.length} to get${done.length ? ` · ${done.length} in your cart` : ""}` : "From what you eat and plan");
+    const { st, all, fridge, recent } = shopModel(), left = all.filter(x => !x.checked), done = all.filter(x => x.checked);
+    const cnt = s => left.filter(x => x.src === s).length, nPlan = cnt("plan"), nSug = cnt("low") + cnt("reg") + cnt("sug"), nYou = cnt("you");
+    setHTML($("#shSub"), all.length ? `${left.length} to get${done.length ? ` · ${done.length} in your cart` : ""}` : "Your list for the week ahead");
     const row = x => `<div class="sh-item${x.checked ? " done" : ""}" data-act="shopToggle" data-k="${esc(x.key)}" role="checkbox" aria-checked="${x.checked}" tabindex="0">
       <span class="sh-check">${IC.check}</span><span class="em">${esc(x.emoji || "🛒")}</span>
-      <span class="sh-main"><b>${esc(x.name)}</b>${x.amount || x.days.size ? `<small>${esc(x.amount)}${x.amount && x.days.size ? " · " : ""}${x.days.size ? "for " + [...x.days].sort().map(k => k === todayKey() ? "today" : parseKey(k).toLocaleDateString("en-US", { weekday: "short" })).join(", ") : ""}</small>` : ""}</span>
-      ${x.manual ? `<button class="icon-btn plain" data-act="shopDel" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">${IC.close}</button>` : `<span class="sh-tag">plan</span>`}</div>`;
-    const exclude = new Set(all.map(x => x.foodId).filter(Boolean)), rs = restockSuggestions(st.range, exclude);
-    let h = `<div class="sh-head"><div class="seg sh-range">${[[3, "3 days"], [7, "This week"], [14, "2 weeks"]].map(([v, l]) => `<button class="${st.range === v ? "on" : ""}" data-act="shopRange" data-v="${v}">${l}</button>`).join("")}</div></div>`;
-    const hasHistory = Object.keys(usageModel(21)).length > 0;
-    h += rs.length ? `<div class="rs"><div class="rs-h"><div><span class="eyebrow">Smart restock</span><b>Based on what you’ve been eating</b></div>${rs.length > 1 ? `<button class="btn small" data-act="rsAll">Add all ${rs.length}</button>` : ""}</div>
-      ${rs.map(x => `<div class="rs-row ${x.kind}"><span class="em">${esc(x.f.emoji || "🍽️")}</span><span class="rs-main"><b>${esc(x.f.name)}</b><small><i class="rs-badge">${x.kind === "low" ? "Running low" : "Regular"}</i>${esc(x.reason)}</small><small class="rs-amt">Get ${esc(x.amount)}${x.kind === "regular" && x.weekly ? ` · you go through about ${esc(x.weekly)} a week` : ""}</small></span><button class="icon-btn add" data-act="rsAdd" data-id="${esc(x.f.id)}" aria-label="Add ${esc(x.f.name)}">${IC.plus}</button><button class="icon-btn plain" data-act="rsSkip" data-id="${esc(x.f.id)}" aria-label="Not needed this week">${IC.close}</button></div>`).join("")}</div>`
-      : hasHistory ? "" : `<div class="rs rs-empty"><span class="eyebrow">Smart restock</span><span>Log for a week or so and CalTrack will suggest what to restock, based on what you actually eat.</span></div>`;
-    if (!all.length && !rs.length) h += `<div class="sh-empty"><div class="sh-empty-art">🧺</div><b>Nothing to buy yet</b><span>Plan meals on upcoming days (tap a future day on Today), and everything they need lands here, recipes broken down into ingredients. You can add your own items too.</span></div>`;
+      <span class="sh-main"><b>${esc(x.name)}</b><small>${x.amount ? `<span class="sh-amt">${esc(x.amount)}</span>` : ""}<i class="why ${x.src}" ${x.whyLong ? `title="${esc(x.whyLong)}"` : ""}>${esc(x.why)}</i></small></span>
+      ${x.suggest ? `<button class="icon-btn plain" data-act="rsSkip" data-id="${esc(x.foodId)}" aria-label="Not this time">${IC.close}</button>` : x.manual ? `<button class="icon-btn plain" data-act="shopDel" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">${IC.close}</button>` : ""}</div>`;
+    let h = `<div class="sh2-top"><div class="seg sh-range">${[[3, "3 days"], [7, "This week"], [14, "2 weeks"]].map(([v, l]) => `<button class="${st.range === v ? "on" : ""}" data-act="shopRange" data-v="${v}">${l}</button>`).join("")}</div>
+      <p class="sh2-sum">${all.length ? `Everything for the next ${st.range} days: ${[nPlan ? `<b>${nPlan}</b> for your plans` : "", nSug ? `<b>${nSug}</b> suggested from what you eat` : "", nYou ? `<b>${nYou}</b> you added` : ""].filter(Boolean).join(", ") || "all checked off"}.` : ""}</p></div>
+      <div class="sh2-add"><input id="shNew" placeholder="Add an item, like 2 avocados" autocomplete="off" enterkeyhint="done"><button class="btn small primary" data-act="shopAdd">Add</button><button class="icon-btn" data-act="shopFromLib" aria-label="Pick from your library">${IC.search}</button></div>`;
+    if (!all.length) h += `<div class="sh-empty"><div class="sh-empty-art">🧺</div><b>Your list is empty</b><span>It fills itself in: foods you’re running low on, things you buy every week, and ingredients for days you’ve planned. Log for a week or plan a day, and it takes it from there.</span></div>`;
     else {
       AISLES.forEach(([a, em]) => { const xs = left.filter(x => x.aisle === a); if (!xs.length) return; h += `<div class="sh-aisle"><span>${em}</span>${a}<i>${xs.length}</i></div>${xs.map(row).join("")}`; });
       if (!left.length) h += `<div class="sh-empty small"><div class="sh-empty-art">✅</div><b>All done</b><span>Everything on your list is in the cart.</span></div>`;
-      if (done.length) h += `<div class="sh-aisle muted"><span>🛒</span>In your cart<i>${done.length}</i></div>${done.map(row).join("")}`;
+      if (done.length) h += `<div class="sh-cart"><div class="sh-aisle muted"><span>🛒</span>In your cart<i>${done.length}</i></div>${done.map(row).join("")}<button class="btn primary block sh-done" data-act="shopClearDone">${IC.check}Done shopping</button><p class="hint center">Marks these as restocked, so Shop knows what you have at home.</p></div>`;
     }
-    if (fridge.length) h += `<div class="sh-fridge">🧊 Already in your fridge: ${fridge.map(x => esc(x.name)).join(", ")}</div>`;
-    setHTML($("#shList"), h);
-    const used = {}; for (let i = 0; i < 14; i++) composeDay(addDays(todayKey(), -i)).entries.forEach(e => { if (e.foodId) used[e.foodId] = (used[e.foodId] || 0) + 1; });
-    const inList = new Set(all.map(x => x.foodId).filter(Boolean));
-    const regulars = Object.entries(used).sort((a, b) => b[1] - a[1]).map(([id]) => getFood(id)).filter(f => f && f.kind === "food" && !inList.has(f.id)).slice(0, 8);
-    if (!inputFocused($("#shAdd"))) setHTML($("#shAdd"), `<div class="card-h"><span class="eyebrow">Add to list</span><h3>Anything else?</h3></div>
-      <div class="sh-addrow"><input id="shNew" placeholder="Paper towels, 2 avocados…" autocomplete="off" enterkeyhint="done"><button class="btn small primary" data-act="shopAdd">Add</button></div>
-      <button class="link" data-act="shopFromLib">${IC.search}Pick from your library</button>
-      <p class="hint" style="margin-top:12px">Barcode scans remember how many servings are in a package, so Smart restock can tell when you’re running low. You can also set it in any food.</p>`);
-    setHTML($("#shTools"), `<div class="card-h"><span class="eyebrow">At the store</span><h3>Tools</h3></div>
-      <div class="opts">
-        <button class="opt" data-act="openHaul"><span class="opt-ic">${IC.cart}</span><span class="opt-t"><b>Scan your haul</b><small>Back from the store? Scan everything into your library.</small></span><span class="chev">${IC.chevR}</span></button>
-        <button class="opt" data-act="shopCopy" ${left.length ? "" : "disabled"}><span class="opt-ic">${IC.copy || IC.check}</span><span class="opt-t"><b>Copy the list</b><small>Paste it into Notes or a message, grouped by aisle.</small></span><span class="chev">${IC.chevR}</span></button>
-        <button class="opt" data-act="shopClearDone" ${done.length ? "" : "disabled"}><span class="opt-ic">${IC.close}</span><span class="opt-t"><b>Done shopping</b><small>Marks what’s in your cart as restocked, then clears it.</small></span><span class="chev">${IC.chevR}</span></button>
+    const have = fridge.map(x => x.name).concat(recent);
+    if (have.length) h += `<div class="sh-fridge">🏠 Already at home: ${esc(have.slice(0, 6).join(", "))}${have.length > 6 ? ` and ${have.length - 6} more` : ""}</div>`;
+    if (!inputFocused($("#shList"))) setHTML($("#shList"), h);
+    setHTML($("#shTools"), `<div class="card-h"><span class="eyebrow">How it works</span><h3>Your list, built for you</h3></div>
+      <div class="how">
+        <div><i class="why plan">For Tue</i><span>Ingredients for days you’ve planned, with recipes broken down.</span></div>
+        <div><i class="why low">Running low</i><span>Based on what you bought and what you’ve eaten since.</span></div>
+        <div><i class="why reg">Regular</i><span>Things you eat most weeks. Tap × to skip one this time.</span></div>
+        <div><i class="why you">Added by you</i><span>Anything you type in or pick from your library.</span></div>
       </div>
-      ${planDays.length ? `<div class="list-h" style="margin-top:14px">Planned days in this list</div><div class="sh-days">${planDays.map(x => `<button class="chip" data-act="pickDay" data-k="${x.k}">${x.k === todayKey() ? "Today" : esc(parseKey(x.k).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }))} <small>${x.n}</small></button>`).join("")}</div>` : `<p class="hint">Tip: tap any future day on Today to plan it. Copy a day’s plan to the rest of the week for easy meal prep.</p>`}`);
+      <div class="opts" style="margin-top:12px">
+        <button class="opt" data-act="openHaul"><span class="opt-ic">${IC.cart}</span><span class="opt-t"><b>Scan your haul</b><small>Home from the store? Scan everything in.</small></span><span class="chev">${IC.chevR}</span></button>
+        <button class="opt" data-act="shopCopy" ${left.length ? "" : "disabled"}><span class="opt-ic">${IC.copy}</span><span class="opt-t"><b>Copy the list</b><small>Paste into Notes or a message, by aisle.</small></span><span class="chev">${IC.chevR}</span></button>
+      </div>`);
   }
 };
 VIEWS.settings = {
@@ -3306,11 +3370,19 @@ VIEWS.settings = {
     setHTML(el, `
     <nav class="set-nav"><button class="chip" data-act="setJump" data-id="sg-goals">Goals</button><button class="chip" data-act="setJump" data-id="sg-food">Food and logging</button><button class="chip" data-act="setJump" data-id="sg-app">App</button><button class="chip" data-act="setJump" data-id="sg-data">Your data</button></nav>
     <h2 class="set-group" id="sg-goals">Goals</h2>
-    <section class="set-sec"><h3>Daily goals</h3>
+    <section class="set-sec"><h3>Daily targets</h3>
       <div class="group">
+        <div class="tg-h">On your track</div>
         <div class="row"><span class="lbl">Calories</span><input data-ch="goalCal" inputmode="numeric" value="${s.goalCal}" aria-label="Calorie goal"><span class="unit">cal</span></div>
         <div class="row"><span class="lbl">Protein</span><input data-ch="goalPro" inputmode="numeric" value="${s.goalPro}" aria-label="Protein goal"><span class="unit">g</span></div>
+        ${s.waterOn !== false ? `<div class="row"><span class="lbl">Water</span><input data-ch="waterGoal" inputmode="numeric" value="${num(s.waterGoal) || 3000}" class="short"><span class="unit">mL</span></div>` : ""}
       </div>
+      ${s.nutOn !== false ? `<div class="group">
+        <div class="tg-h">Stay under <button class="link inline" data-act="nutReset">Reset to daily values</button></div>
+        ${NUTS.filter(n => n.kind === "max").map(n => `<div class="row"><span class="lbl">${n.label === "Sat. fat" ? "Saturated fat" : n.label}</span><input data-ch="nutGoal" data-k="${n.k}" inputmode="decimal" value="${nutGoal(n.k)}" class="short"><span class="unit">${n.unit}</span></div>`).join("")}
+        <div class="tg-h">Daily values</div>
+        ${NUTS.filter(n => n.kind !== "max").map(n => `<div class="row"><span class="lbl">${n.label}${n.kind === "min" ? ' <small class="muted">at least</small>' : ""}</span><input data-ch="nutGoal" data-k="${n.k}" inputmode="decimal" value="${nutGoal(n.k)}" class="short"><span class="unit">${n.unit}</span></div>`).join("")}
+      </div>` : ""}
       <div class="group">
         <div class="row col"><div class="lbl">Calorie goal type</div>
           <div class="seg">${[["atleast", "Eat at least"], ["near", "Land near"], ["under", "Stay under"]].map(([v, l]) => `<button class="${s.calMode === v ? "on" : ""}" data-act="setMode" data-v="${v}">${l}</button>`).join("")}</div></div>
@@ -3332,22 +3404,20 @@ VIEWS.settings = {
       </div>
       <p class="hint">${tr.on ? `Tap Training day on the Today screen to switch any single day on or off.${tr.restOn ? " Rest-day goals apply to every other day." : ""}` : "Turn this on if you eat more on days you train. You can also adjust any single day from the Today screen."}</p>
     </section>
-    <section class="set-sec"><h3>Water</h3>
+    <section class="set-sec"><h3>Water tracking</h3>
       <div class="group">
         <label class="row"><span class="lbl">Track water</span><input type="checkbox" class="toggle" data-in="waterOn" ${s.waterOn !== false ? "checked" : ""}></label>
-        ${s.waterOn !== false ? `<div class="row"><span class="lbl">Daily goal</span><input data-ch="waterGoal" inputmode="numeric" value="${num(s.waterGoal) || 3000}" class="short"><span class="unit">mL</span></div>
-        <div class="row"><span class="lbl">My bottle</span><input data-ch="bottleMl" inputmode="numeric" value="${num(s.bottleMl) || 1000}" class="short"><span class="unit">mL</span></div>
+        ${s.waterOn !== false ? `<div class="row"><span class="lbl">My bottle</span><input data-ch="bottleMl" inputmode="numeric" value="${num(s.bottleMl) || 1000}" class="short"><span class="unit">mL</span></div>
         <div class="row"><span class="lbl">A cup</span><input data-ch="cupMl" inputmode="numeric" value="${num(s.cupMl) || 240}" class="short"><span class="unit">mL</span></div>
         <div class="row"><span class="lbl">A sip</span><input data-ch="sipMl" inputmode="numeric" value="${num(s.sipMl) || 30}" class="short"><span class="unit">mL</span></div>` : ""}
       </div>
       <p class="hint">${s.waterOn !== false ? `Water is the third lane on your track. ${fmtWater(num(s.waterGoal) || 3000)} is ${fmtQty(Math.round((num(s.waterGoal) || 3000) / (num(s.bottleMl) || 1000) * 10) / 10)} of your bottles. It doesn’t affect whether a day counts as a hit.` : "Turn this on to add a water lane to your track."}</p>
     </section>
-    <section class="set-sec"><h3>Other nutrients</h3>
+    <section class="set-sec"><h3>Nutrient tracking</h3>
       <div class="group">
-        <label class="row"><span class="lbl">Track other nutrients<br><small class="muted">Carbs, fat, saturated fat, fiber, sugar, sodium, and cholesterol</small></span><input type="checkbox" class="toggle" data-in="nutOn" ${s.nutOn !== false ? "checked" : ""}></label>
-        ${s.nutOn !== false ? NUTS.map(n => `<div class="row"><span class="lbl">${n.label} <small class="muted">${n.kind === "max" ? "limit" : n.kind === "min" ? "at least" : "daily value"}</small></span><input data-ch="nutGoal" data-k="${n.k}" inputmode="decimal" value="${nutGoal(n.k)}" class="short"><span class="unit">${n.unit}</span></div>`).join("") : ""}
+        <label class="row"><span class="lbl">Track other nutrients<br><small class="muted">Carbs, fat, saturated and trans fat, fiber, sugar, sodium, and cholesterol</small></span><input type="checkbox" class="toggle" data-in="nutOn" ${s.nutOn !== false ? "checked" : ""}></label>
       </div>
-      ${s.nutOn !== false ? `<p class="hint">Starting targets are the standard daily values on US nutrition labels. They show up under Today’s log and in History; your track still shows calories, protein, and water. <button class="link inline" data-act="nutReset">Reset to daily values</button></p>
+      ${s.nutOn !== false ? `<p class="hint">Targets live in Daily targets at the top. Below are tools to fill in nutrients for foods in your library.</p>
       ${(() => { const b = foodsList().filter(needsBarcodeNuts).length; return b || (S.nutJob && S.nutJob.kind === "bc") ? `<button class="btn block" data-act="libNutBarcode" style="margin-bottom:8px" ${S.nutJob ? "disabled" : ""}>${jobText("bc") || `${IC.barcode}Fill from barcodes for ${b} food${b === 1 ? "" : "s"}`}</button><p class="hint">Looks up foods you scanned before in Open Food Facts and fills in their nutrients from the real label. Do this first, then estimate the rest.</p>` : ""; })()}
       ${(() => { const m = foodsList().filter(f => f.kind !== "meal" && nutMissing(f)).length; return m ? (S.ai ? `<button class="btn block" data-act="libNutFill" ${S.nutJob ? "disabled" : ""}>${jobText("ai") || `${IC.sparkle}Estimate missing nutrients for ${m} food${m === 1 ? "" : "s"}`}</button><p class="hint">Uses your AI key to fill in only what’s missing, matched to each food’s calories and protein.</p>` : `<p class="hint">${m} food${m === 1 ? " has" : "s have"} no data for these yet. Add the numbers in each food, or add an AI key under AI estimates to estimate them all at once.</p>`) : ""; })()}` : ""}
     </section>
@@ -3648,11 +3718,12 @@ function libraryContext() {
 /* Read nutrient numbers from an AI reply, keeping only sane values */
 function aiNuts(x, cal) {
   const out = {}; if (!x) return out;
-  const cap = { carb: Math.max(5, cal / 4 * 1.3 + 5), fat: Math.max(3, cal / 9 * 1.3 + 3), fiber: Math.max(4, cal / 10), sugar: Math.max(5, cal / 4 * 1.3 + 5), sod: Math.max(2500, cal * 15), sat: Math.max(2, cal / 9 * 1.1 + 2), chol: Math.max(300, cal * 2.5) };
+  const cap = { carb: Math.max(5, cal / 4 * 1.3 + 5), fat: Math.max(3, cal / 9 * 1.3 + 3), fiber: Math.max(4, cal / 10), sugar: Math.max(5, cal / 4 * 1.3 + 5), sod: Math.max(2500, cal * 15), sat: Math.max(2, cal / 9 * 1.1 + 2), chol: Math.max(300, cal * 2.5), trans: Math.max(1, cal / 9 * 0.25 + 1) };
   NUTS.forEach(n => { const raw = x[n.ai] ?? x[n.k]; if (raw == null || raw === "") return; const v = Number(String(raw).replace(/[^\d.]/g, "")); if (isFinite(v) && v >= 0) out[n.k] = nutRound(n.k, Math.min(v, cap[n.k])); });
   if (hasNut(out, "fiber") && hasNut(out, "carb") && out.fiber > out.carb) out.fiber = out.carb;
   if (hasNut(out, "sugar") && hasNut(out, "carb") && out.sugar > out.carb) out.sugar = out.carb;
   if (hasNut(out, "sat") && hasNut(out, "fat") && out.sat > out.fat) out.sat = out.fat;
+  if (hasNut(out, "trans") && hasNut(out, "fat") && out.trans > out.fat) out.trans = out.fat;
   return out;
 }
 function sumNuts(items) { const t = {}; NUTS.forEach(n => { if (items.length && items.every(x => hasNut(x, n.k))) t[n.k] = nutRound(n.k, items.reduce((a, x) => a + num(x[n.k]), 0)); }); return t; }
@@ -3679,7 +3750,7 @@ Meal to estimate: ${text || "(see the photo)"}
 ${e.photo ? "A photo of the meal is attached. Judge portion sizes from plate size, utensils, and hands if visible.\n" : ""}${lib ? `The person's saved foods (use these numbers when an item clearly matches):\n${lib}\n` : ""}
 Break the meal into its main items, including likely cooking oil, butter, sauces, and dressings. Use typical US portions unless sizes are given. If a chain restaurant is named, use its published nutrition.
 Reply with only JSON in this shape:
-{"items":[{"name":"Grilled chicken breast","emoji":"🍗","portion":"about 5 oz","cal":230,"protein":43,"carbs":0,"fat":5,"fiber":0,"sugar":0,"sodium":520,"saturated_fat":1.5,"cholesterol":125,"calLow":190,"calHigh":270}],"note":"One short sentence on the biggest source of uncertainty."}
+{"items":[{"name":"Grilled chicken breast","emoji":"🍗","portion":"about 5 oz","cal":230,"protein":43,"carbs":0,"fat":5,"fiber":0,"sugar":0,"sodium":520,"saturated_fat":1.5,"trans_fat":0,"cholesterol":125,"calLow":190,"calHigh":270}],"note":"One short sentence on the biggest source of uncertainty."}
 Grams for protein, carbs, fat, fiber, and sugar; milligrams for sodium. Include sodium from salt, sauces, and seasoning. Use whole numbers for calories and sodium, one decimal at most for the rest. 1 to 10 items.`;
   try {
     const out = await aiJSON(prompt, e.photo ? [e.photo] : [], { signal: ctrl.signal });
@@ -3936,7 +4007,7 @@ function offToFood(p, code) {
   if (!label) label = "1 serving";
   if (pro == null) pro = 0;
   const nuts = {};
-  [["carb", "carbohydrates"], ["fat", "fat"], ["sat", "saturated-fat"], ["fiber", "fiber"], ["sugar", "sugars"], ["sod", "sodium"], ["chol", "cholesterol"]].forEach(([k, key]) => {
+  [["carb", "carbohydrates"], ["fat", "fat"], ["sat", "saturated-fat"], ["trans", "trans-fat"], ["fiber", "fiber"], ["sugar", "sugars"], ["sod", "sodium"], ["chol", "cholesterol"]].forEach(([k, key]) => {
     const per100 = n[key + "_100g"], perServ = n[key + "_serving"];
     let v = null;
     if (per100 != null && amt) v = num(per100) * amt / 100;
@@ -3961,7 +4032,7 @@ function offToFood(p, code) {
       const ok = (m, c) => m != null && Math.abs(m - c) <= Math.max(25, c * 0.25);
       if (ok(mS, servKcal)) {
         cal = servKcal; pro = per("proteins", "serving") ?? pro;
-        [["carb", "carbohydrates"], ["fat", "fat"], ["sat", "saturated-fat"], ["fiber", "fiber"], ["sugar", "sugars"], ["sod", "sodium"], ["chol", "cholesterol"]].forEach(([k, key]) => { const v = per(key, "serving"); if (v != null) nuts[k] = nutRound(k, isMg(k) ? v * 1000 : v); });
+        [["carb", "carbohydrates"], ["fat", "fat"], ["sat", "saturated-fat"], ["trans", "trans-fat"], ["fiber", "fiber"], ["sugar", "sugars"], ["sod", "sodium"], ["chol", "cholesterol"]].forEach(([k, key]) => { const v = per(key, "serving"); if (v != null) nuts[k] = nutRound(k, isMg(k) ? v * 1000 : v); });
         if (n["proteins_100g"] && per("proteins", "serving")) { const g = per("proteins", "serving") / num(n["proteins_100g"]) * 100; if (g > 1 && g < 2000) amt = Math.round(g); }
       } else if (ok(mWs, viaW)) { cal = viaW; pro = pro100 != null ? pro100 * amt / 100 : pro; }
       else doubt = "The label’s numbers don’t agree with each other";
@@ -4672,7 +4743,7 @@ function parseDateCell(v) {
 }
 function planFoods(text) {
   const rows = parseTable(text); if (!rows.length) return null;
-  const spec = [["cal", /cal|kcal|energy/], ["pro", /prot/], ["carb", /carb/], ["fiber", /fib(er|re)/], ["sugar", /sugar/], ["sod", /sodium|\bna\b|salt/], ["chol", /chol/], ["sat", /sat(urated)?\.? ?fat|saturated/], ["fat", /fat/], ["grams", /gram|\(g\)|weight|\bg\b/], ["name", /name|food|item|descr|recipe/], ["serving", /serv|unit|size|portion|amount|qty/], ["ptype", /place type|type of place/], ["place", /place|where|source|location|restaurant|store/], ["tags", /tag|categ/], ["fav", /fav|star/], ["barcode", /barcode|upc|ean/]];
+  const spec = [["cal", /cal|kcal|energy/], ["pro", /prot/], ["carb", /carb/], ["fiber", /fib(er|re)/], ["sugar", /sugar/], ["sod", /sodium|\bna\b|salt/], ["chol", /chol/], ["trans", /trans/], ["sat", /sat(urated)?\.? ?fat|saturated/], ["fat", /fat/], ["grams", /gram|\(g\)|weight|\bg\b/], ["name", /name|food|item|descr|recipe/], ["serving", /serv|unit|size|portion|amount|qty/], ["ptype", /place type|type of place/], ["place", /place|where|source|location|restaurant|store/], ["tags", /tag|categ/], ["fav", /fav|star/], ["barcode", /barcode|upc|ean/]];
   let idx = mapHeaders(rows[0], spec); let data = rows.slice(1);
   if (idx.name == null && idx.cal == null) { idx = { name: 0, cal: 1, pro: 2, serving: 3 }; data = rows; }
   if (idx.name == null) idx.name = 0;
@@ -4966,7 +5037,7 @@ const ACT = {
     try {
       const out = await aiJSON(`Estimate typical nutrition for one serving of this food, consistent with its calories and protein.
 Food: ${f.name || "Unnamed food"} | serving: ${f.serving || "1 serving"}${evalNum(f.grams) > 0 ? ` (${evalNum(f.grams)} ${f.wUnit === "ml" ? "mL" : "g"})` : ""} | ${r0(evalNum(f.cal) || 0)} cal, ${r1(evalNum(f.pro) || 0)} g protein
-Reply with only JSON: {"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"saturated_fat":4,"cholesterol":60} (grams; sodium and cholesterol in milligrams).`, []);
+Reply with only JSON: {"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"saturated_fat":4,"trans_fat":0,"cholesterol":60} (grams; sodium and cholesterol in milligrams).`, []);
       const est = aiNuts(out, evalNum(f.cal) || 0); let n = 0;
       NUTS.forEach(x => { if (!hasNut(f, x.k) && hasNut(est, x.k)) { f[x.k] = est[x.k]; n++; } });
       if (n) f.nutEst = true; renderEd(); toast(n ? "Filled in with AI estimates. Check them against the label if you have it." : "Nothing to fill in.");
@@ -5007,6 +5078,9 @@ Reply with only JSON: {"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"sat
   edPortionToggle: () => { if (!ED) return; ED.portioning = !(ED.portioning || ED.f.portionAmt); if (!ED.portioning) { delete ED.f.portionAmt; } renderEd(); },
   edNutOk: () => { if (!ED) return; delete ED.f.nutEst; ED.f.nutOk = true; renderEd(); toast("Marked as checked. Save to keep it."); },
   edNutComplete: () => { if (!ED) return; ED.f.nutOk = true; renderEd(); toast("Marked complete. Save to keep it."); },
+  buildDay: () => openDayBuilder(planDate()),
+  dbAnother: () => { if (!DB) return; DB.round++; renderDayBuilder(); },
+  dbUse: () => { if (!DB || !DB.plan) return; addToPlan(DB.plan.items.map(x => planItemFrom(x.f, x.qty, x.unit)), DB.date); closeSheet(); toast(`Added ${DB.plan.items.length} foods to your plan`); },
   setJump: el => { const t = document.getElementById(el.dataset.id); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); },
   wsumPrev: () => { S.sumWeek = addDays(S.sumWeek || addDays(weekStartOf(todayKey()), -7), -7); render(); },
   wsumNext: () => { const cur = weekStartOf(todayKey()), n = addDays(S.sumWeek || addDays(cur, -7), 7); S.sumWeek = n > cur ? cur : n; render(); },
@@ -5042,7 +5116,7 @@ Reply with only JSON: {"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"sat
         if (custom.length) {
           const out = await aiJSON(`Estimate typical nutrition for each ingredient below, for the amount given and consistent with its calories and protein.
 ${custom.map((it, j) => `${j}. ${it.name} | ${it.serving || "1 serving"} × ${num(it.qty) || 1} | ${r0(num(it.cal) * (num(it.qty) || 1))} cal, ${r1(num(it.pro) * (num(it.qty) || 1))} g protein`).join("\n")}
-Reply with only JSON: {"items":[{"i":0,"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"saturated_fat":4,"cholesterol":60}]} (grams; sodium and cholesterol in milligrams), one entry per ingredient in the same order.`, []);
+Reply with only JSON: {"items":[{"i":0,"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"saturated_fat":4,"trans_fat":0,"cholesterol":60}]} (grams; sodium and cholesterol in milligrams), one entry per ingredient in the same order.`, []);
           (Array.isArray(out && out.items) ? out.items : []).forEach(x => { const it = custom[num(x && x.i)]; if (!it) return; const q = num(it.qty) || 1, est = aiNuts(x, num(it.cal) * q); NUTS.forEach(n => { if (!hasNut(it, n.k) && hasNut(est, n.k)) it[n.k] = nutRound(n.k, est[n.k] / q); }); it.nutEst = true; filled++; });
         }
       }
@@ -5566,7 +5640,8 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && t.matches && t.matches("[data-act][tabindex]")) { e.preventDefault(); t.click(); return; }
   if (t.matches && t.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (SHEETS.length || $("#authScreen")) return;
-  if (e.key === "n" || e.key === "N" || e.key === "/") { e.preventDefault(); openAdd({}); }
+  if (e.key === "n" || e.key === "N" || e.key === "l" || e.key === "L" || e.key === "/") { e.preventDefault(); openAdd({}); }
+    else if (e.key === "p" || e.key === "P") { e.preventDefault(); ACT.openPlan(); }
   else if (S.view === "today" && e.key === "ArrowLeft") shiftDay(-1);
   else if (S.view === "today" && e.key === "ArrowRight") shiftDay(1);
   else if (e.key === "t" || e.key === "T") goToday();
@@ -7461,6 +7536,70 @@ header.top h1{letter-spacing:-.012em!important}
 @media (max-width: 899px){ .ach-grid{grid-template-columns:repeat(2,minmax(0,1fr))} .ex-stats b{font-size:16px} }
 .gvs th{width:40%}
 .ex-chips{flex-wrap:wrap;overflow:visible}
+</style>
+<style id="v82">
+/* week strip: check inside the ring, plan mark under the date */
+.wd .pm,.wd .wchk{display:none!important}
+.wd-ring{position:relative;display:grid;place-items:center}
+.wchk2{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:15px;height:15px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 2px var(--cell)}
+.wchk2 svg{width:9px;height:9px;stroke-width:3.4}
+.wd.on .wchk2{box-shadow:0 0 0 2px var(--ink, #1A1838)}
+.pm2{display:block;width:16px;height:3px;border-radius:2px;margin:3px auto 0;background:transparent}
+.pm2.on{background:var(--accent)}
+.wd.on .pm2.on{background:#B9B0FF}
+/* phone: nutrients inside the track card */
+#tHeroNuts .tn-card{margin:14px -2px 0;background:rgba(255,255,255,.06)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)!important;color:#fff!important}
+#tHeroNuts .tm>span{color:rgba(255,255,255,.62)}#tHeroNuts .tm>b{color:#fff}#tHeroNuts .tm.over>b{color:#FF8A80}
+#tHeroNuts .tm-bar{background:rgba(255,255,255,.12)}#tHeroNuts .tm-more{color:#B9B0FF}
+#tHeroNuts .eyebrow,#tHeroNuts .tn-empty{color:rgba(255,255,255,.6)}
+#tHeroNuts .tm-status.good{color:#6EE7A8}#tHeroNuts .tm-status.bad{color:#FFB4AB}#tHeroNuts .tm-status.warn{color:#FFD27A}
+.tm-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+/* macro split fills its card */
+.macro-wrap{display:flex;flex-direction:column;gap:14px;margin-top:8px}
+.macro{justify-content:space-between}
+.donut-svg{width:150px!important;height:150px!important}
+.macro-leg{flex:1;min-width:180px}
+.amdr{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:16px;background:var(--fill2)}
+.am-row{display:grid;grid-template-columns:62px minmax(0,1fr) 96px;align-items:center;gap:10px;font-size:12.5px}
+.am-k{font-weight:650;color:var(--text2)}
+.am-track{position:relative;height:10px;border-radius:999px;background:var(--fill)}
+.am-band{position:absolute;top:0;bottom:0;border-radius:999px;background:color-mix(in srgb,var(--good) 28%,transparent)}
+.am-dot{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px var(--cell)}
+.am-st{font-weight:700;text-align:right}.am-st.ok{color:var(--good)}.am-st.low,.am-st.high{color:var(--warn)}
+/* settings targets */
+.tg-h{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 4px;font-size:11.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
+.tg-h .link{text-transform:none;letter-spacing:0;font-size:12.5px}
+</style>
+<style id="v82b">
+.ph-build{background:color-mix(in srgb,var(--accent) 12%,var(--cell))!important;color:var(--accent)!important}
+.db-wait{display:flex;align-items:center;gap:10px;justify-content:center;padding:40px 10px;color:var(--text2)}
+.db-row .em{width:34px;height:34px;font-size:18px;margin-right:10px}
+.db-v{text-align:right;font-size:13px;line-height:1.3}.db-v b.pro{color:var(--pro)}
+.db-checks{display:flex;flex-direction:column;gap:6px;margin:16px 0 14px;padding:12px 14px;border-radius:16px;background:var(--fill2)}
+.db-checks div{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600}
+.db-checks svg{width:15px;height:15px;flex:none}
+.db-checks .ok{color:var(--good)}.db-checks .no{color:var(--bad)}
+/* shop */
+.sh2-top{padding:0 16px 6px}
+.sh2-sum{margin:10px 2px 4px;font-size:13.5px;color:var(--text2);line-height:1.45}.sh2-sum b{color:var(--text)}
+.sh2-add{display:flex;gap:8px;align-items:center;margin:6px 16px 4px}
+.sh2-add input{flex:1;min-width:0;height:44px;border:0;border-radius:14px;background:var(--fill);padding:0 14px;font-size:15px;color:var(--text);outline:none}
+.sh-main small{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sh-amt{color:var(--text)}
+.why{font-style:normal;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.why.plan{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.why.low{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.why.reg,.why.sug{background:color-mix(in srgb,var(--good) 13%,transparent);color:var(--good)}
+.why.you{background:var(--fill);color:var(--text2)}
+.sh-cart{margin-top:8px;border-top:1px solid var(--line);padding-top:4px}
+.sh-done{margin:12px 16px 4px;width:calc(100% - 32px)}
+.how{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.how>div{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:start;font-size:13px;color:var(--text2);line-height:1.4}
+.how .why{justify-self:start}
+.shop-grid{grid-template-columns:minmax(0,1fr)}
+@media (min-width: 900px){ .shop-grid{grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr)} }
+.shop-list,.shop-side{min-width:0}
+.ph-row{flex-wrap:wrap}.ph-btns{flex-wrap:wrap;justify-content:flex-end}
 </style>
 </body>
 </html>
