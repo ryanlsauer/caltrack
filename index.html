@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p75TgPnY6dE0umSTUueiyEK14MFRMgvdCcRmTUdMMRU=' 'sha256-bwoBmV1MbrSSjO7izrsowrkvpVaqCDbc6etedrKn+BY=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LJe/LbW27p639vCCKim5DV7W6LFkj7afEJKVmxajNDg=' 'sha256-ObdZM+nW6tbY84UbK25V1YaFWDqCNDnmrdcPTnFTcFc=' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://world.openfoodfacts.org https://api.anthropic.com https://www.gstatic.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CalTrack</title>
 <meta name="description" content="CalTrack: track calories and protein, with a food library, barcode scanner, and history.">
@@ -436,7 +436,7 @@ textarea.field{resize:vertical;min-height:84px;line-height:1.4}
 /* =========================================================
    CalTrack v1 — core
    ========================================================= */
-const APP_VERSION = "8.3";
+const APP_VERSION = "8.4";
 const AI_MODEL = "claude-sonnet-5-5";
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const FB_V = "10.12.2";
@@ -1161,7 +1161,29 @@ function wireHoldToScan() {
   document.addEventListener("click", e => { if (held && e.target.closest && e.target.closest(".tab-add")) { e.stopPropagation(); e.preventDefault(); held = false; } }, true);
   document.addEventListener("contextmenu", e => { if (e.target.closest && e.target.closest(".tab-add")) e.preventDefault(); });
 }
+async function bootSharedList(id) {
+  document.body.classList.add("share-page");
+  document.body.innerHTML = `<main class="share-view"><header class="top"><div><span class="eyebrow">Shared with you</span><h1>Shopping list</h1><p class="sub" id="svSub">Loading…</p></div></header><section class="card shop-list" id="svList"><div class="db-wait"><span class="spinner"></span>Loading the list…</div></section><p class="hint center">Made with CalTrack. Tap an item to check it off.</p></main>`;
+  try {
+    const cfg = window.CALTRACK_FIREBASE; await loadFirebase(); if (!firebase.apps.length) firebase.initializeApp(cfg);
+    const ref = firebase.firestore().collection("shares").doc(id);
+    let data = null;
+    const draw = () => {
+      const el = document.getElementById("svList"); if (!el) return;
+      if (!data) { el.innerHTML = `<div class="sh-empty"><div class="sh-empty-art">🧺</div><b>This list isn’t shared anymore</b><span>Ask for a new link.</span></div>`; document.getElementById("svSub").textContent = ""; return; }
+      const ck = data.checked || {}, items = data.items || [], left = items.filter(x => !ck[x.k]), done = items.filter(x => ck[x.k]);
+      document.getElementById("svSub").textContent = `${left.length} to get${done.length ? ` · ${done.length} in the cart` : ""}`;
+      const row = x => `<div class="sh-item${ck[x.k] ? " done" : ""}" data-k="${esc(x.k)}" role="checkbox" aria-checked="${!!ck[x.k]}" tabindex="0"><span class="sh-check">${IC.check}</span><span class="em">${esc(x.e || "🛒")}</span><span class="sh-main"><b>${esc(x.n)}</b>${x.a ? `<small>${esc(x.a)}</small>` : ""}</span></div>`;
+      let h = ""; AISLES.forEach(([a, em]) => { const xs = left.filter(x => x.s === a); if (xs.length) h += `<div class="sh-aisle"><span>${em}</span>${a}<i>${xs.length}</i></div>${xs.map(row).join("")}`; });
+      if (done.length) h += `<div class="sh-aisle muted"><span>🛒</span>In the cart<i>${done.length}</i></div>${done.map(row).join("")}`;
+      el.innerHTML = h || `<div class="sh-empty"><b>Nothing on the list</b></div>`;
+    };
+    ref.onSnapshot(s => { data = s.exists ? s.data() : null; draw(); }, () => { data = null; draw(); });
+    document.addEventListener("click", e => { const r = e.target.closest(".sh-item"); if (!r || !data) return; const k = r.dataset.k, on = !(data.checked || {})[k]; data.checked = { ...(data.checked || {}), [k]: on }; draw(); ref.update(new firebase.firestore.FieldPath("checked", k), on, "updated", Date.now()).catch(() => { data.checked[k] = !on; draw(); }); });
+  } catch { const el = document.getElementById("svList"); if (el) el.innerHTML = `<p class="hint center">Couldn’t open this list.</p>`; }
+}
 async function boot() {
+  { const lid = new URLSearchParams(location.search).get("list"); if (lid && /^[a-z0-9]{16,40}$/.test(lid)) { bootSharedList(lid); return; } }
   wireHoldToScan();
   setTimeout(() => { try { if (!isDesk() && !localStorage.getItem("ct_tip_hold")) { localStorage.setItem("ct_tip_hold", "1"); toast("Tip: press and hold the + to scan a whole grocery trip"); } } catch {} }, 6000);
   if (window.top !== window.self) { document.body.innerHTML = `<p style="font:16px/1.5 system-ui,sans-serif;padding:24px">CalTrack can’t run inside another site. <a href="${esc(location.href)}" target="_top" rel="noopener">Open CalTrack directly</a>.</p>`; return; }
@@ -1914,7 +1936,7 @@ function unitModel(f) {
 function plansFor(d, defer, opts) {
   opts = opts || {}; const dayMode = !!opts.day, gapCal = d.goalCal - d.cal, maxItems = opts.maxItems || (gapCal > 1100 ? 6 : gapCal > 700 ? 5 : 4);
   const seen = opts.round != null ? { ...sugSeen(), round: opts.round, sigs: [] } : sugSeen(), hourNow = new Date().getHours();
-  const foods = foodsList().filter(f => f.kind !== "meal" && num(f.cal) > 0 && !f.noSuggest);
+  const foods = foodsList().filter(f => f.kind !== "meal" && num(f.cal) > 0 && !f.noSuggest && (f.kind !== "recipe" || (batchOf(f) && num(f.batch.left) >= 1)));
   const key = [dayMode ? "day" + maxItems : "q", d.date, r0(d.cal), r0(d.pro), d.goalCal, d.goalPro, d.calMode, foods.length, foods.reduce((a, f) => a + num(f.updated) % 100000, 0), seen.round || 0, hourNow].join("|");
   if (planMemo.key === key) return planMemo.plans;
   if (defer) { if (plansFor.pending !== key) { plansFor.pending = key; setTimeout(() => { try { plansFor(d, false, opts); } catch (e) { console.error(e); } plansFor.pending = null; render(); }, 40); } return null; }
@@ -1950,7 +1972,7 @@ function plansFor(d, defer, opts) {
     s += limitPen;
     // daily values: gently discourage going far past them; reward fiber
     NUTS.filter(n => n.kind !== "max").forEach(n => { let add = 0; items.forEach(x => { add += x.q * x.c.m.per * x.c.nut[n.k]; }); const g = nutGoal(n.k), after = baseN[n.k] + add; if (n.kind === "min") s -= Math.min(add, Math.max(0, g - baseN[n.k])) / g * 25; else if (after > g * 1.15) s += (after - g * 1.15) / g * 60; });
-    items.forEach(x => { const sv = x.q * x.c.m.per; s += Math.max(0, sv - 1.5) * 90 + Math.max(0, sv - 2) * (dayMode ? 700 : 300) + Math.max(0, sv - 3) * 900 + Math.max(0, 0.45 - sv) * 260; });
+    items.forEach(x => { const sv = x.q * x.c.m.per; s += Math.max(0, sv - 1.5) * 90 + Math.max(0, sv - 2) * (dayMode ? 700 : 300) + Math.max(0, sv - 3) * 900 + (sv < 0.5 ? 250 + (0.5 - sv) * 600 : 0); });
     if (dayMode) s += Math.max(0, 6 - items.length) * 80;
     return { items, cal, pro, sd, fits, limitsOk, s };
   };
@@ -2157,6 +2179,49 @@ function renderDayBuilder() {
 }
 /* Quick ideas for a small gap; a full meal plan for a big one or a future day */
 function ideaOpts(d, cal) { return (d.date > todayKey() || d.goalCal - cal > 900) ? { day: true, maxItems: 9 } : undefined; }
+/* ---------- Plan my week: recipes to cook plus a full plan for each day ---------- */
+let MP = null;
+function openMealPrep() {
+  const recs = foodsList().filter(f => f.kind === "recipe" && (f.items || []).length).sort((a, b) => num(b.uses) - num(a.uses));
+  MP = { days: 5, sel: new Set(recs.slice(0, 2).map(f => f.id)), step: 1, round: 0 };
+  openSheet({ id: "mealprep", cls: "tall", html: `<div class="sheet-top"><div class="navbar"><button class="link" data-act="closeSheet">Cancel</button><h2>Plan my week</h2><span></span></div></div><div class="sheet-body" id="mpBody"></div>` });
+  renderMP();
+}
+function renderMP() {
+  const el = $("#mpBody"); if (!el || !MP) return;
+  const recs = foodsList().filter(f => f.kind === "recipe" && (f.items || []).length).sort((a, b) => num(b.uses) - num(a.uses)).slice(0, 12);
+  if (MP.step === 1) {
+    setHTML(el, `<p class="hint" style="margin-top:0">CalTrack plans each day to hit your goals and stay within your limits, then fills your shopping list.</p>
+      <div class="list-h">How many days</div><div class="seg">${[3, 5, 7].map(n => `<button class="${MP.days === n ? "on" : ""}" data-act="mpDays" data-n="${n}">${n} days</button>`).join("")}</div>
+      <div class="list-h" style="margin-top:16px">What will you cook? <span>optional</span></div>
+      ${recs.length ? `<div class="mp-recs">${recs.map(f => `<button class="chip ${MP.sel.has(f.id) ? "on" : ""}" data-act="mpRec" data-id="${esc(f.id)}"><span>${esc(f.emoji || "🍲")}</span>${esc(f.name)}</button>`).join("")}</div><p class="hint">Picked recipes become lunches and dinners. Everything else comes from your library.</p>` : `<p class="hint">No recipes yet. Your week will be planned from the foods in your library.</p>`}
+      <button class="btn primary block" data-act="mpBuild" style="margin-top:18px">${IC.sparkle}Plan ${MP.days} days from tomorrow</button>`);
+    return;
+  }
+  if (MP.step === 2) { setHTML(el, `<div class="db-wait"><span class="spinner"></span>Planning ${MP.days} days…</div>`); return; }
+  const need = {};
+  MP.out.forEach(dp => dp.items.filter(x => x.f.kind === "recipe").forEach(x => { need[x.f.id] = (need[x.f.id] || 0) + toServings(x.f, x.qty, x.unit); }));
+  setHTML(el, `${Object.keys(need).length ? `<div class="mp-cook"><b>To cook this week</b>${Object.entries(need).map(([id, n]) => { const f = getFood(id); return `<span>${esc(f.emoji || "🍲")} ${esc(f.name)}: ${fmtQty(n)} portion${n === 1 ? "" : "s"}${num(f.yields) && num(f.yields) < n ? ` (a batch makes ${fmtQty(num(f.yields))}, so cook ${Math.ceil(n / num(f.yields))}×)` : ""}</span>`; }).join("")}</div>` : ""}
+    ${MP.out.map((dp, i) => `<details class="mp-day" ${i === 0 ? "open" : ""}><summary><b>${esc(dateShort(dp.date))}</b><span class="num">${fmt(dp.cal)} cal · ${fmtG(dp.pro)}</span><i class="${dp.ok ? "ok" : "no"}">${dp.ok ? IC.check : IC.alert}</i></summary>
+      <div class="mp-items">${dp.items.map(x => `<div><span>${esc(x.f.emoji || "🍽️")} ${esc(x.f.name)}</span><small>${esc(qtyText(x.f, x.qty, x.unit))}</small></div>`).join("")}</div></details>`).join("")}
+    <button class="btn primary block" data-act="mpUse" style="margin-top:16px">${IC.check}Add to my plans</button>
+    <button class="btn block" data-act="mpAgain" style="margin-top:8px">Try a different week</button>
+    <p class="hint center">Your shopping list updates as soon as you add these.</p>`);
+  paintIcons(el);
+}
+function buildWeek() {
+  const sel = [...MP.sel].map(getFood).filter(Boolean), start = addDays(todayKey(), 1), out = [];
+  for (let i = 0; i < MP.days; i++) {
+    const date = addDays(start, i), base = composeDay(date), fixed = [];
+    if (sel.length) { fixed.push(planItemFrom(sel[i % sel.length], 1, "srv")); if (sel.length > 1) fixed.push(planItemFrom(sel[(i + 1) % sel.length], 1, "srv")); }
+    const fc = fixed.reduce((a, x) => a + num(x.cal), 0), fp = fixed.reduce((a, x) => a + num(x.pro), 0);
+    const ideas = plansFor({ ...base, entries: [], plan: fixed, cal: fc, pro: fp }, false, { day: true, maxItems: 7, round: i + MP.round * 11 });
+    const fill = ideas && ideas[0] ? ideas[0] : { items: [], cal: 0, pro: 0, fits: false, limitsOk: true };
+    const items = fixed.map(x => ({ f: getFood(x.foodId), qty: x.qty, unit: x.unit, cal: x.cal, pro: x.pro })).concat(fill.items);
+    out.push({ date, items, cal: fc + fill.cal, pro: fp + fill.pro, ok: !!(fill.fits && fill.limitsOk) });
+  }
+  return out;
+}
 function planStatBox(label, v, goal, unit, st) {
   return `<div class="ps ${st.cls}"><span>${label} with plan</span><b>${unit ? fmtG(v) : fmt(v)} <small>/ ${unit ? fmtG(goal) : fmt(goal)}</small></b><em>${st.cls === "good" ? IC.check : st.cls === "bad" || st.cls === "warn" ? "!" : ""} ${esc(st.t)}</em></div>`;
 }
@@ -2912,6 +2977,50 @@ function achievementsHTML() {
   return `<div class="cal-head"><div><span class="eyebrow">Achievements</span><h3>${done} of ${A.length} unlocked</h3></div></div>
     <div class="ach-grid">${A.map(([em, name, how, v, goal]) => { const ok = v >= goal; return `<div class="ach ${ok ? "ok" : ""}" title="${esc(how)}"><span class="ach-em">${em}</span><b>${name}</b><small>${esc(how)}</small>${ok ? `<i class="ach-done">${IC.check}Unlocked</i>` : `<span class="ach-prog"><i style="width:${Math.min(100, Math.round(v / goal * 100))}%"></i></span><small class="num">${fmt(Math.min(v, goal))} / ${fmt(goal)}</small>`}</div>`; }).join("")}</div>`;
 }
+/* ---------- Monthly recap ---------- */
+let MR = null;
+function monthStats(y, m) {
+  const first = `${y}-${pad(m + 1)}-01`, last = addDays(`${m === 11 ? y + 1 : y}-${pad(m === 11 ? 1 : m + 2)}-01`, -1), t = todayKey();
+  const days = []; for (let k = first; k <= last && k <= t; k = addDays(k, 1)) days.push(composeDay(k));
+  const lg = days.filter(dd => dd.n), hit = lg.filter(dd => evalDay(dd).hit), n = lg.length;
+  let run = 0, best = 0; days.forEach(dd => { if (dd.n && evalDay(dd).hit) { run++; best = Math.max(best, run); } else run = 0; });
+  const avg = k => n ? lg.reduce((a, dd) => a + num(dd[k]), 0) / n : 0, cnt = {};
+  lg.forEach(dd => dd.entries.forEach(e => { const f = e.foodId && getFood(e.foodId); if (!f) return; (cnt[f.id] ||= { f, n: 0 }).n++; }));
+  const top = Object.values(cnt).sort((a, b) => b.n - a.n).slice(0, 3), bestPro = lg.slice().sort((a, b) => b.pro - a.pro)[0];
+  const W = weightsMap(), wk = Object.keys(W).filter(k => k >= first && k <= last).sort(), wch = wk.length >= 2 ? num(W[wk[wk.length - 1]]) - num(W[wk[0]]) : null;
+  return { y, m, label: parseKey(first).toLocaleDateString("en-US", { month: "long", year: "numeric" }), n, hits: hit.length, best, cal: avg("cal"), pro: avg("pro"), water: waterOn() ? avg("water") : 0, top, bestPro, wch, total: days.length };
+}
+function openRecap() { const t = parseKey(todayKey()); const pm = t.getDate() <= 7 ? new Date(t.getFullYear(), t.getMonth() - 1, 1) : t; MR = { y: pm.getFullYear(), m: pm.getMonth() }; openSheet({ id: "recap", cls: "tall", html: `<div class="sheet-top"><div class="navbar"><span></span><h2>Monthly recap</h2><button class="link" data-act="closeSheet">Done</button></div></div><div class="sheet-body" id="mrBody"></div>` }); renderRecap(); }
+function renderRecap() {
+  const el = $("#mrBody"); if (!el || !MR) return;
+  const s = monthStats(MR.y, MR.m), now = parseKey(todayKey()), isCur = MR.y === now.getFullYear() && MR.m === now.getMonth(), u = settings().wUnit || "lb";
+  setHTML(el, `<div class="mr-nav"><button class="icon-btn" data-act="mrPrev" aria-label="Previous month">${IC.chevL}</button><b>${esc(s.label)}</b><button class="icon-btn" data-act="mrNext" aria-label="Next month" ${isCur ? "disabled" : ""}>${IC.chevR}</button></div>
+    ${s.n ? `<div class="mr-card">
+      <span class="mr-brand">CalTrack · ${esc(s.label)}</span>
+      <div class="mr-big"><b class="num">${s.hits}</b><span>days you hit both goals${isCur ? " so far" : ""}</span></div>
+      <div class="mr-grid">
+        <div><b class="num">${s.best}</b><span>best streak</span></div>
+        <div><b class="num">${s.n}</b><span>days logged</span></div>
+        <div><b class="num">${fmt(s.cal)}</b><span>avg calories</span></div>
+        <div><b class="num">${fmtG(s.pro)}</b><span>avg protein</span></div>
+        ${s.water ? `<div><b class="num">${fmtWater(s.water)}</b><span>avg water</span></div>` : ""}
+        ${s.wch != null ? `<div><b class="num">${s.wch > 0 ? "+" : ""}${r1(s.wch)} ${u}</b><span>weight change</span></div>` : ""}
+      </div>
+      ${s.top.length ? `<div class="mr-top"><span>Your month’s favorites</span>${s.top.map(x => `<em>${esc(x.f.emoji || "🍽️")} ${esc(x.f.name)} <i>${x.n}×</i></em>`).join("")}</div>` : ""}
+      ${s.bestPro ? `<p class="mr-best">Best protein day: ${esc(dateShort(s.bestPro.date))}, ${fmtG(s.bestPro.pro)}</p>` : ""}
+    </div>
+    <button class="btn primary block" data-act="mrShare" style="margin-top:14px">${IC.copy}Save or share as an image</button>` : `<p class="hint center" style="margin-top:30px">Nothing logged in ${esc(s.label)}.</p>`}`);
+  paintIcons(el);
+}
+function recapImage() {
+  const s = monthStats(MR.y, MR.m), W = 1080, H = 1350, u = settings().wUnit || "lb", X = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const stats = [[s.best, "best streak"], [s.n, "days logged"], [fmt(s.cal), "avg calories"], [fmtG(s.pro), "avg protein"]].concat(s.water ? [[fmtWater(s.water), "avg water"]] : []).concat(s.wch != null ? [[`${s.wch > 0 ? "+" : ""}${r1(s.wch)} ${u}`, "weight change"]] : []).slice(0, 6);
+  const font = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif";
+  const cells = stats.map((x, i) => { const cx = 90 + (i % 2) * 460, cy = 640 + Math.floor(i / 2) * 170; return `<rect x="${cx}" y="${cy}" width="420" height="140" rx="28" fill="rgba(255,255,255,.08)"/><text x="${cx + 34}" y="${cy + 72}" font-family="${font}" font-size="54" font-weight="800" fill="#fff">${X(x[0])}</text><text x="${cx + 34}" y="${cy + 112}" font-family="${font}" font-size="28" fill="rgba(255,255,255,.65)">${X(x[1])}</text>`; }).join("");
+  const favs = s.top.map((x, i) => `<text x="90" y="${1210 + i * 0}" font-family="${font}" font-size="30" fill="rgba(255,255,255,.8)"></text>`).join("");
+  const favLine = s.top.length ? `<text x="90" y="1215" font-family="${font}" font-size="30" fill="rgba(255,255,255,.75)">Favorites: ${X(s.top.map(x => x.f.name).join(" · ").slice(0, 60))}</text>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1838"/><stop offset="1" stop-color="#3B2F8F"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#g)"/><circle cx="960" cy="140" r="260" fill="#FF6A1F" opacity=".18"/><text x="90" y="150" font-family="${font}" font-size="34" font-weight="700" fill="#FF8A4C" letter-spacing="6">CALTRACK</text><text x="90" y="240" font-family="${font}" font-size="72" font-weight="800" fill="#fff">${X(s.label)}</text><text x="90" y="470" font-family="${font}" font-size="230" font-weight="800" fill="#fff">${s.hits}</text><text x="90" y="540" font-family="${font}" font-size="38" fill="rgba(255,255,255,.75)">days I hit both goals</text>${cells}${favLine}${favs}</svg>`;
+}
 function recordsHTML() {
   const t = todayKey(), keys = knownDayKeys().filter(k => k <= t), days = keys.map(composeDay).filter(d => d.n || d.water);
   if (days.length < 3) return `<div class="cal-head"><div><span class="eyebrow">Records</span><h3>Your personal bests</h3></div></div><p class="hint">Records start appearing after a few days of logging.</p>`;
@@ -3103,7 +3212,8 @@ function rangeStats(n) {
   return { tracked, hits, avgCal: tracked ? cal / tracked : 0, avgPro: tracked ? pro / tracked : 0, rate: tracked ? Math.round(hits / tracked * 100) : null };
 }
 VIEWS.history = {
-  mount: () => `<header class="top"><div><span class="eyebrow">Your patterns</span><h1>Analyze</h1><p class="sub">What your logs say about you</p></div><div class="top-actions"><span class="sync-slot"></span><button class="icon-btn gear m-only" data-act="nav" data-v="settings" aria-label="Settings"><span data-ic="settings"></span></button></div></header>
+  mount: () => `<header class="top"><div><span class="eyebrow">Your patterns</span><h1>Analyze</h1><p class="sub">What your logs say about you</p></div><div class="top-actions"><span class="sync-slot"></span><button class="btn small" data-act="recap">${IC.calendar || IC.sparkle}Monthly recap</button><button class="icon-btn gear m-only" data-act="nav" data-v="settings" aria-label="Settings"><span data-ic="settings"></span></button></div></header>
+    <div class="an-tabs" id="hTabs"></div>
     <div class="h-range" id="hRange"></div>
     <div class="kpis kpis5" id="hKpis"></div>
     <div class="hist-grid" style="margin-top:14px">
@@ -3112,7 +3222,7 @@ VIEWS.history = {
       <section class="card cal-card" id="hCal"></section>
       <section class="card wsum-card" id="hWeek"></section>
       <section class="card score-card" id="hScore"></section>
-      <section class="card water-card" id="hWater"></section>
+      <section class="card water-card hist-wide" id="hWater"></section>
       <section class="card cmp-card" id="hCmp"></section>
       <section class="card works-card" id="hWorks"></section>
       <section class="card tod-card" id="hTod"></section>
@@ -3153,7 +3263,9 @@ VIEWS.history = {
       setHTML($("#hWater"), `<div class="cal-head"><div><span class="eyebrow">Water</span><h3>${nR ? fmtWater(wAvg) + " a day" : "Water"}</h3></div><span class="aside">goal ${fmtWater(settings().waterGoal || 3000)}</span></div>
         ${waterChart(HD)}
         <div class="mini-stats"><div><span>Days at goal</span><b class="num">${R.filter(r => r.wHit).length}<small> / ${nR}</small></b></div><div><span>Water streak</span><b class="num">${ws}<small> day${ws === 1 ? "" : "s"}</small></b></div><div><span>Best streak</span><b class="num">${wsBest}</b></div><div><span>Days logged</span><b class="num">${wDays.length}</b></div></div>`); }
-    $("#hWater").classList.toggle("hidden", !HD.wOn);
+    { const SEC = { hIns: "o", hChart: "o", hCal: "o", hScore: "o", hWater: "o", hWeek: "p", hCmp: "p", hWorks: "p", hTod: "p", hHeat: "p", hMacro: "p", hGrid: "p", hNut: "p", hRec: "r", hLb: "r", hTop: "r", hWeight: "r", hCoach: "r", hList: "r" }, sec = S.anSec || "o";
+      setHTML($("#hTabs"), `<div class="seg an-seg">${[["o", "Overview"], ["p", "Patterns"], ["r", "Records"]].map(([v, l]) => `<button class="${sec === v ? "on" : ""}" data-act="anSec" data-v="${v}">${l}</button>`).join("")}</div>`);
+      Promise.resolve().then(() => $$("#main .hist-grid > section").forEach(s => s.classList.toggle("hidden", (SEC[s.id] || "r") !== sec || (s.id === "hWater" && !HD.wOn) || (s.id === "hNut" && !nutOn())))); }
     // when you eat
     setHTML($("#hTod"), `<div class="cal-head"><div><span class="eyebrow">Timing</span><h3>When you eat</h3></div></div>${timingHTML(HD)}`);
     // weekday rhythm
@@ -3271,6 +3383,33 @@ function shopModel() {
   const recent = foodsList().filter(f => f.stock && f.stock.at && Date.now() - f.stock.at < 3 * DAY_MS && !all.some(x => x.foodId === f.id)).map(f => f.name);
   return { st, all, fridge, recent };
 }
+/* ---------- Sharing the list live (needs cloud sync) ---------- */
+const shareId = () => (settings().shop || {}).shareId || null;
+const randId = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+function shareDoc(id) { return firebase.firestore().collection("shares").doc(id); }
+function shareItems() { const { all } = shopModel(); return all.map(x => ({ k: x.key, n: String(x.name).slice(0, 80), a: String(x.amount || "").slice(0, 60), e: x.emoji || "", s: x.aisle })).slice(0, 200); }
+let shareUnsub = null, sharePushT = null, shareLast = "";
+function shareSync() {
+  const id = shareId(); if (S.mode !== "cloud" || !id || !window.firebase) { if (shareUnsub) { shareUnsub(); shareUnsub = null; } return; }
+  if (!shareUnsub) shareUnsub = shareDoc(id).onSnapshot(snap => { const r = snap.data(); if (!r) return; const cur = shopState().checked || {}; const remote = r.checked || {}; const merged = { ...cur }; let ch = false; Object.keys(remote).forEach(k => { if (!!remote[k] !== !!cur[k]) { ch = true; if (remote[k]) merged[k] = true; else delete merged[k]; } }); if (ch) { shareLast = JSON.stringify(merged); saveShop({ checked: merged }); } }, () => {});
+  clearTimeout(sharePushT);
+  sharePushT = setTimeout(() => { const body = { items: shareItems(), checked: shopState().checked || {} }, js = JSON.stringify(body); if (js === shareLast) return; shareLast = js; shareDoc(id).set({ owner: S.uid, title: "Shopping list", ...body, updated: Date.now() }).catch(() => {}); }, 600);
+}
+async function openShare() {
+  if (S.mode !== "cloud") {
+    const t = shopText();
+    try { if (navigator.share) await navigator.share({ title: "Shopping list", text: t }); else { await navigator.clipboard.writeText(t); toast("List copied. A live shared list needs sync turned on."); } } catch {}
+    return;
+  }
+  let id = shareId(); if (!id) { id = randId(22); saveShop({ shareId: id }); }
+  shareLast = ""; shareSync();
+  const url = location.origin + location.pathname + "?list=" + id;
+  openSheet({ id: "share", cls: "small", html: `<div class="sheet-top"><div class="navbar"><span></span><h2>Share your list</h2><button class="link" data-act="closeSheet">Done</button></div></div>
+    <div class="sheet-body"><p class="hint" style="margin-top:0">Anyone with this link can see your list and check things off. Checks show up live on both sides.</p>
+    <div class="share-url num">${esc(url)}</div>
+    <button class="btn primary block" data-act="shareSend" data-url="${esc(url)}">${IC.copy}${navigator.share ? "Send the link" : "Copy the link"}</button>
+    <button class="btn block danger" data-act="shareStop" style="margin-top:8px">Stop sharing</button></div>` });
+}
 function shopText() {
   const { all } = shopModel(), lines = [];
   AISLES.forEach(([a]) => { const xs = all.filter(x => x.aisle === a && !x.checked); if (!xs.length) return; lines.push(a.toUpperCase()); xs.forEach(x => lines.push(`- ${x.name}${x.amount ? " (" + x.amount + ")" : ""}`)); lines.push(""); });
@@ -3333,7 +3472,7 @@ VIEWS.shop = {
   mount: () => `<header class="top"><div><span class="eyebrow">Groceries</span><h1>Shop</h1><p class="sub" id="shSub"></p></div><div class="top-actions"><span class="sync-slot"></span><button class="icon-btn gear m-only" data-act="nav" data-v="settings" aria-label="Settings"><span data-ic="settings"></span></button></div></header>
     <div class="shop-grid">
       <section class="card shop-list" id="shList"></section>
-      <div class="shop-side"><section class="card shop-tools" id="shTools"></section></div>
+      <div class="shop-side"></div>
     </div>`,
   update: () => {
     const { st, all, fridge, recent } = shopModel(), left = all.filter(x => !x.checked), done = all.filter(x => x.checked);
@@ -3343,10 +3482,16 @@ VIEWS.shop = {
       <span class="sh-check">${IC.check}</span><span class="em">${esc(x.emoji || "🛒")}</span>
       <span class="sh-main"><b>${esc(x.name)}</b><small>${x.amount ? `<span class="sh-amt">${esc(x.amount)}</span>` : ""}<i class="why ${x.src}" ${x.whyLong ? `title="${esc(x.whyLong)}"` : ""}>${esc(x.why)}</i></small></span>
       ${x.suggest ? `<button class="icon-btn plain" data-act="rsSkip" data-id="${esc(x.foodId)}" aria-label="Not this time">${IC.close}</button>` : x.manual ? `<button class="icon-btn plain" data-act="shopDel" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">${IC.close}</button>` : ""}</div>`;
-    let h = `<div class="sh2-top"><div class="seg sh-range">${[[3, "3 days"], [7, "This week"], [14, "2 weeks"]].map(([v, l]) => `<button class="${st.range === v ? "on" : ""}" data-act="shopRange" data-v="${v}">${l}</button>`).join("")}</div>
+    let h = `<div class="sh-actions"><button class="chip sh-prep" data-act="mealPrep">${IC.sparkle}Plan my week</button><button class="chip" data-act="shopShare">${shareId() && S.mode === "cloud" ? "Shared" : "Share"}</button><button class="chip" data-act="shopCopy" ${left.length ? "" : "disabled"}>Copy</button><button class="chip" data-act="openHaul">Scan haul</button><button class="icon-btn plain sh-info" data-act="shopInfo" aria-label="How this list works">?</button></div>
+      ${S.shopInfo ? `<div class="how">
+        <div><i class="why plan">For Tue</i><span>Ingredients for days you’ve planned.</span></div>
+        <div><i class="why low">Running low</i><span>From what you bought and what you’ve eaten since.</span></div>
+        <div><i class="why reg">Regular</i><span>Things you eat most weeks. Tap × to skip one.</span></div>
+        <div><i class="why you">Added by you</i><span>Anything you type or pick.</span></div></div>` : ""}
+      <div class="sh2-top"><div class="seg sh-range">${[[3, "3 days"], [7, "This week"], [14, "2 weeks"]].map(([v, l]) => `<button class="${st.range === v ? "on" : ""}" data-act="shopRange" data-v="${v}">${l}</button>`).join("")}</div>
       <p class="sh2-sum">${all.length ? `Everything for the next ${st.range} days: ${[nPlan ? `<b>${nPlan}</b> for your plans` : "", nSug ? `<b>${nSug}</b> suggested from what you eat` : "", nYou ? `<b>${nYou}</b> you added` : ""].filter(Boolean).join(", ") || "all checked off"}.` : ""}</p></div>
       <div class="sh2-add"><input id="shNew" placeholder="Add an item, like 2 avocados" autocomplete="off" enterkeyhint="done"><button class="btn small primary" data-act="shopAdd">Add</button><button class="icon-btn" data-act="shopFromLib" aria-label="Pick from your library">${IC.search}</button></div>`;
-    if (!all.length) h += `<div class="sh-empty"><div class="sh-empty-art">🧺</div><b>Your list is empty</b><span>It fills itself in: foods you’re running low on, things you buy every week, and ingredients for days you’ve planned. Log for a week or plan a day, and it takes it from there.</span></div>`;
+    if (!all.length) h += `<div class="sh-empty"><div class="sh-empty-art">🧺</div><b>Your list is empty</b><span>It fills itself in as you log and plan. Want a head start?</span><button class="btn primary" data-act="mealPrep" style="margin-top:12px">${IC.sparkle}Plan my week</button></div>`;
     else {
       AISLES.forEach(([a, em]) => { const xs = left.filter(x => x.aisle === a); if (!xs.length) return; h += `<div class="sh-aisle"><span>${em}</span>${a}<i>${xs.length}</i></div>${xs.map(row).join("")}`; });
       if (!left.length) h += `<div class="sh-empty small"><div class="sh-empty-art">✅</div><b>All done</b><span>Everything on your list is in the cart.</span></div>`;
@@ -3355,7 +3500,8 @@ VIEWS.shop = {
     const have = fridge.map(x => x.name).concat(recent);
     if (have.length) h += `<div class="sh-fridge">🏠 Already at home: ${esc(have.slice(0, 6).join(", "))}${have.length > 6 ? ` and ${have.length - 6} more` : ""}</div>`;
     if (!inputFocused($("#shList"))) setHTML($("#shList"), h);
-    setHTML($("#shTools"), `<div class="card-h"><span class="eyebrow">How it works</span><h3>Your list, built for you</h3></div>
+    shareSync();
+    if (false) setHTML($("#shTools"), `<div class="card-h"><span class="eyebrow">How it works</span><h3>Your list, built for you</h3></div>
       <div class="how">
         <div><i class="why plan">For Tue</i><span>Ingredients for days you’ve planned, with recipes broken down.</span></div>
         <div><i class="why low">Running low</i><span>Based on what you bought and what you’ve eaten since.</span></div>
@@ -3602,7 +3748,7 @@ function addEstimateHTML() {
     const e = ADD.est;
     h += `<div class="list" style="padding:14px;margin-top:6px">
       <div class="ai-head"><span class="icon-inline">${IC.sparkle}</span><h3>Describe it</h3></div>
-      <textarea class="field" id="estText" data-in="estText" placeholder="e.g. Dining hall stir-fry over rice, a full plate, and one chocolate chip cookie">${esc(e.text)}</textarea>
+      ${S.ai && !ADD.est.photoURL ? `<button class="snap-btn" data-act="estSnap"><span class="snap-ic">${IC.camera}</span><span><b>Snap your plate</b><small>Take a photo and get an estimate you can adjust</small></span></button><div class="snap-or">or describe it</div>` : ""}<textarea class="field" id="estText" data-in="estText" placeholder="e.g. Chicken stir-fry over rice, a full plate, and one chocolate chip cookie">${esc(e.text)}</textarea>
       <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
         ${S.aiImages ? (e.photoURL ? `<img class="photo-thumb" src="${e.photoURL}" alt="Your meal photo"><button class="link" data-act="estPhotoClear">Remove</button>` : `<button class="btn small" data-act="estPhoto">${IC.camera}Add photo</button>`) : ""}
         <span style="flex:1"></span>
@@ -5099,6 +5245,31 @@ Reply with only JSON: {"carbs":30,"fat":12,"fiber":3,"sugar":5,"sodium":450,"sat
   buildDay: () => openDayBuilder(planDate()),
   dbAnother: () => { if (!DB) return; DB.round++; renderDayBuilder(); },
   dbUse: () => { if (!DB || !DB.plan) return; addToPlan(DB.plan.items.map(x => planItemFrom(x.f, x.qty, x.unit)), DB.date); closeSheet(); toast(`Added ${DB.plan.items.length} foods to your plan`); },
+  mealPrep: () => openMealPrep(),
+  mpDays: el => { MP.days = num(el.dataset.n); renderMP(); },
+  mpRec: el => { const id = el.dataset.id; if (MP.sel.has(id)) MP.sel.delete(id); else MP.sel.add(id); renderMP(); },
+  mpBuild: () => { MP.step = 2; renderMP(); setTimeout(() => { MP.out = buildWeek(); MP.step = 3; renderMP(); }, 40); },
+  mpAgain: () => { MP.round++; ACT.mpBuild(); },
+  mpUse: () => {
+    if (!MP || !MP.out) return;
+    MP.out.forEach(dp => dayMeta(dp.date, { plan: dp.items.map(x => planItemFrom(x.f, x.qty, x.unit)) }));
+    saveShop({ range: MP.days <= 3 ? 3 : 7 }); const n = MP.days; closeSheet();
+    toast(`Planned ${n} days. Your shopping list is ready.`); S.view = "shop"; render();
+  },
+  shopShare: () => openShare(),
+  shareSend: async el => { const url = el.dataset.url; try { if (navigator.share) await navigator.share({ title: "Shopping list", url }); else { await navigator.clipboard.writeText(url); toast("Link copied"); } } catch {} },
+  shareStop: async () => { const id = shareId(); if (!id) return; if (shareUnsub) { shareUnsub(); shareUnsub = null; } try { await shareDoc(id).delete(); } catch {} const s = { ...shopState() }; delete s.shareId; putSettings({ shop: s }); closeSheet(); toast("Stopped sharing. The old link no longer works."); },
+  recap: () => openRecap(),
+  mrPrev: () => { MR.m--; if (MR.m < 0) { MR.m = 11; MR.y--; } renderRecap(); },
+  mrNext: () => { MR.m++; if (MR.m > 11) { MR.m = 0; MR.y++; } renderRecap(); },
+  mrShare: () => {
+    const svg = recapImage(), img = new Image();
+    img.onload = () => { const cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1350; cv.getContext("2d").drawImage(img, 0, 0); cv.toBlob(async b => { if (!b) { toast("Couldn’t make the image."); return; } const file = new File([b], `caltrack-${MR.y}-${pad(MR.m + 1)}.png`, { type: "image/png" }); try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "My month in CalTrack" }); return; } } catch { return; } const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast("Image saved"); }, "image/png"); };
+    img.onerror = () => toast("Couldn’t make the image.");
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  },
+  anSec: el => { S.anSec = el.dataset.v; render(); window.scrollTo({ top: 0, behavior: "smooth" }); },
+  shopInfo: () => { S.shopInfo = !S.shopInfo; render(); },
   setJump: el => { const t = document.getElementById(el.dataset.id); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); },
   wsumPrev: () => { S.sumWeek = addDays(S.sumWeek || addDays(weekStartOf(todayKey()), -7), -7); render(); },
   wsumNext: () => { const cur = weekStartOf(todayKey()), n = addDays(S.sumWeek || addDays(cur, -7), 7); S.sumWeek = n > cur ? cur : n; render(); },
@@ -5321,6 +5492,11 @@ Reply with only JSON: {"items":[{"i":0,"carbs":30,"fat":12,"fiber":3,"sugar":5,"
     if (!ADD) return;
     try { const { url } = await fileToImage(file); ADD.est.photo = file; ADD.est.photoURL = url; } catch { toast("That photo couldn’t be opened."); }
     renderAddBody(true);
+  }),
+  estSnap: () => pickImage(true, async file => {
+    if (!ADD) return;
+    try { const { url } = await fileToImage(file); ADD.est.photo = file; ADD.est.photoURL = url; } catch { toast("That photo couldn’t be opened."); return; }
+    renderAddBody(true); setTimeout(() => estRun(), 60);
   }),
   estPhotoClear: () => { ADD.est.photo = null; ADD.est.photoURL = null; renderAddBody(true); },
   estRun: () => estRun(),
@@ -7626,6 +7802,51 @@ header.top h1{letter-spacing:-.012em!important}
 .need-tag.est{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
 .sh-done-wrap{padding:12px 16px 4px}
 .set-group:first-of-type{margin-top:4px}
+</style>
+<style id="v84">
+/* photo logging */
+.snap-btn{display:flex;align-items:center;gap:14px;width:100%;padding:16px;border:0;border-radius:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--cell)),var(--cell));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 25%,transparent);text-align:left;color:var(--text);cursor:pointer;margin-bottom:6px}
+.snap-ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--accent);color:#fff;flex:none}.snap-ic svg{width:22px;height:22px}
+.snap-btn b{display:block;font-size:16px}.snap-btn small{font-size:13px;color:var(--text2)}
+.snap-or{text-align:center;font-size:12px;font-weight:650;color:var(--text3);margin:8px 0}
+/* plan my week */
+.mp-recs{display:flex;flex-wrap:wrap;gap:6px}.mp-recs .chip span{margin-right:4px}.mp-recs .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.mp-cook{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 8%,var(--cell));margin-bottom:12px;font-size:13.5px}
+.mp-cook b{font-size:14.5px}
+.mp-day{border-radius:16px;background:var(--cell);box-shadow:inset 0 0 0 1px var(--line);margin-top:8px;overflow:hidden}
+.mp-day summary{display:grid;grid-template-columns:1fr auto 22px;gap:10px;align-items:center;padding:12px 14px;cursor:pointer;list-style:none}
+.mp-day summary::-webkit-details-marker{display:none}
+.mp-day summary span{font-size:13px;color:var(--text2)}
+.mp-day summary i{display:grid;place-items:center}.mp-day summary i svg{width:16px;height:16px}.mp-day summary i.ok{color:var(--good)}.mp-day summary i.no{color:var(--warn)}
+.mp-items{display:flex;flex-direction:column;gap:6px;padding:0 14px 12px;font-size:13.5px}
+.mp-items>div{display:flex;justify-content:space-between;gap:10px}.mp-items small{color:var(--text2);white-space:nowrap}
+/* share */
+.share-url{padding:12px 14px;border-radius:14px;background:var(--fill);font-size:13px;word-break:break-all;margin-bottom:12px;color:var(--text2)}
+body.share-page{background:var(--bg)}
+.share-view{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 18px) 16px 40px}
+.share-view .shop-list{padding:10px 0}
+/* recap */
+.mr-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.mr-nav b{font-size:17px}
+.mr-card{padding:22px;border-radius:24px;background:linear-gradient(145deg,#1A1838,#3B2F8F);color:#fff;position:relative;overflow:hidden}
+.mr-card::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:#FF6A1F;opacity:.18}
+.mr-brand{font-size:11px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:#FF8A4C}
+.mr-big{margin:14px 0 16px}.mr-big b{display:block;font-family:var(--display);font-size:72px;font-weight:800;line-height:1;letter-spacing:-.03em}.mr-big span{color:rgba(255,255,255,.72);font-size:14px}
+.mr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mr-grid>div{padding:12px;border-radius:14px;background:rgba(255,255,255,.08);display:flex;flex-direction:column;gap:2px}
+.mr-grid b{font-size:20px;font-weight:800}.mr-grid span{font-size:12px;color:rgba(255,255,255,.65)}
+.mr-top{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;align-items:center}.mr-top>span{width:100%;font-size:12px;color:rgba(255,255,255,.65)}
+.mr-top em{font-style:normal;font-size:13px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.1)}.mr-top i{font-style:normal;color:#FF8A4C;margin-left:3px}
+.mr-best{margin:12px 0 0;font-size:13px;color:rgba(255,255,255,.75)}
+/* analyze tabs */
+.an-tabs{margin:2px 0 10px}.an-seg{max-width:420px}
+/* shop: one column, compact actions */
+@media (min-width: 900px){ .shop-grid{grid-template-columns:minmax(0,760px)!important;justify-content:start} }
+.shop-side:empty{display:none}
+.sh-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 16px 10px}
+.sh-actions .chip{height:34px;font-size:13.5px;gap:5px}.sh-actions .chip svg{width:14px;height:14px}
+.sh-prep{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important}
+.sh-info{margin-left:auto;width:30px;height:30px;border-radius:50%;background:var(--fill)!important;font-weight:800;color:var(--text2)}
+.shop-list .how{margin:0 16px 10px;padding:12px;border-radius:14px;background:var(--fill2)}
 </style>
 </body>
 </html>

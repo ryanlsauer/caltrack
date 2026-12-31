@@ -34,6 +34,21 @@ service cloud.firestore {
       }
     }
 
+    // Shared shopping lists. The random link ID is the key: anyone with the link can read the list
+    // and check items off, but only the owner can create it, change its items, or delete it.
+    match /shares/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null && isAllowedUser()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.items is list && request.resource.data.items.size() <= 200;
+      allow update: if (request.auth != null && resource.data.owner == request.auth.uid
+          && request.resource.data.owner == request.auth.uid && request.resource.data.items.size() <= 200)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checked', 'updated'])
+          && request.resource.data.checked is map && request.resource.data.checked.size() <= 400);
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+
     // Deny anything not matched above.
     match /{document=**} {
       allow read, write: if false;
